@@ -128,8 +128,8 @@
             </div>
             <div class="flex justify-between items-center gap-1">
                 <div class="flex gap-1 bg-[#F5F3EF] p-1 rounded-xl">
-                    <button type="button" data-filter="all" class="filter-tab text-[#9C897E] font-bold text-xs px-3 py-1.5 rounded-lg cursor-pointer">전체</button>
-                    <button type="button" data-filter="active" class="filter-tab bg-white text-[#FF758F] font-bold text-xs px-3 py-1.5 rounded-lg shadow-2xs cursor-pointer">할 일</button>
+                    <button type="button" data-filter="all" class="filter-tab bg-white text-[#FF758F] font-bold text-xs px-3 py-1.5 rounded-lg shadow-2xs cursor-pointer">전체</button>
+                    <button type="button" data-filter="active" class="filter-tab text-[#9C897E] font-bold text-xs px-3 py-1.5 rounded-lg cursor-pointer">할 일</button>
                     <button type="button" data-filter="completed" class="filter-tab text-[#9C897E] font-bold text-xs px-3 py-1.5 rounded-lg cursor-pointer">완료</button>
                 </div>
                 <div class="flex items-center gap-1.5">
@@ -322,7 +322,7 @@
 
         let todos = [...defaultTodos];
         let quickRoutines = [...defaultRoutines];
-        let currentFilter = 'active';
+        let currentFilter = 'all';
         let currentCatFilter = 'all';
         let selectedInputCategory = 'baby';
         let isReorderMode = false;
