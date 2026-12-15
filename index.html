@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>오늘의 육아 투두리스트</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 귀여운 한글 폰트 (Jua, Gowun Dodum) -->
+    <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: 'Gowun Dodum', sans-serif;
+            background-color: #F7F7F7;
+            color: #3D3532;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-cute {
+            font-family: 'Jua', sans-serif;
+        }
+    </style>
+</head>
+<body class="min-h-screen w-full flex justify-center items-start sm:items-center p-0 sm:p-4">
+
+    <!-- 메인 앱 컨테이너 (미니멀 화이트 네이티브 앱 스타일) -->
+    <div class="w-full max-w-md bg-white sm:rounded-3xl sm:shadow-sm sm:border sm:border-[#ECEAE6] min-h-screen sm:min-h-[640px] flex flex-col">
+        
+        <!-- 상단 미니멀 헤더 -->
+        <header class="bg-white px-5 pt-6 pb-4 border-b border-[#F2EFE9]">
+            <div class="flex justify-between items-center mb-1">
+                <p id="header-date" class="text-xs font-bold text-[#9C897E]"></p>
+                <!-- 가족 코드 표시 및 변경 버튼 -->
+                <button 
+                    type="button" 
+                    id="open-family-modal-btn"
+                    class="flex items-center gap-1.5 text-[11px] font-bold text-[#6B7AA1] bg-[#F2F4FF] active:bg-[#E5E9FF] px-2.5 py-1 rounded-full border border-[#DCE2FF] cursor-pointer"
+                >
+                    <span id="sync-dot" class="w-2 h-2 rounded-full bg-[#B09E94]"></span>
+                    <span>가족방: <strong id="current-family-label">미설정</strong></span>
+                </button>
+            </div>
+            
+            <div class="flex justify-between items-center gap-2 mb-3.5">
+                <h1 class="text-xl sm:text-2xl font-cute text-[#3D3532]">
+                    오늘의 육아 할 일
+                </h1>
+                <span id="status-badge" class="bg-[#FFF0F3] text-[#D86C84] border border-[#FFD6E0] text-xs font-bold px-3 py-1 rounded-full shrink-0">
+                    0 / 0 완료
+                </span>
+            </div>
+
+            <!-- 얇은 미니멀 진행률 바 -->
+            <div class="w-full bg-[#F5F2EE] h-2 rounded-full overflow-hidden">
+                <div id="progress-fill" class="bg-[#FF8FA3] h-full rounded-full transition-all duration-300" style="width: 0%;"></div>
+            </div>
+        </header>
+
+        <!-- 할 일 추가 영역 접기/펼치기 바 -->
+        <div class="px-5 pt-3.5 pb-1.5 flex justify-between items-center">
+            <span class="text-xs font-bold text-[#8E7D73]">할 일 추가</span>
+            <button 
+                type="button" 
+                id="toggle-add-area-btn"
+                class="flex items-center gap-1 text-[11px] font-bold text-[#8E7D73] bg-[#F7F5F2] active:bg-[#EFECE6] px-2.5 py-1 rounded-full border border-[#E8E3DC] cursor-pointer transition-colors"
+            >
+                <span id="toggle-add-area-text">펼치기</span>
+                <svg id="toggle-add-area-icon" class="w-3.5 h-3.5 transition-transform duration-200" style="transform: rotate(180deg);" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"></path>
+                </svg>
+            </button>
+        </div>
+
+        <!-- 접었다 폈다 할 수 있는 입력 & 퀵 루틴 래퍼 (기본 접힘 상태) -->
+        <div id="add-area-wrapper" class="w-full transition-all hidden">
+            <!-- 할 일 입력 영역 -->
+            <div class="px-5 pt-2 pb-2 w-full">
+                <!-- 직접 입력 시 대상(우선순위) 선택 버튼 -->
+                <div class="flex items-center gap-1.5 mb-2" id="input-category-selector">
+                    <span class="text-[11px] font-bold text-[#9C897E] mr-1">대상 선택:</span>
+                    <button type="button" data-cat="baby" class="input-cat-btn text-xs font-bold px-2.5 py-1 rounded-full border-2 border-[#FF8FA3] bg-[#FFF0F3] text-[#D86C84] cursor-pointer">아이</button>
+                    <button type="button" data-cat="adult" class="input-cat-btn text-xs font-bold px-2.5 py-1 rounded-full border border-[#C6E2D3] bg-[#EFF8F3] text-[#5E8B7E] opacity-60 cursor-pointer">어른</button>
+                    <button type="button" data-cat="etc" class="input-cat-btn text-xs font-bold px-2.5 py-1 rounded-full border border-[#EAD5B7] bg-[#FDF4E7] text-[#A67B5B] opacity-60 cursor-pointer">기타</button>
+                </div>
+
+                <div class="flex items-center gap-2 w-full">
+                    <input 
+                        type="text" 
+                        id="todo-input" 
+                        placeholder="할 일을 입력하세요 (예: 젖병 소독하기)" 
+                        class="flex-1 min-w-0 bg-[#F8F6F3] text-[#3D3532] placeholder-[#B09E94] px-3.5 py-3 rounded-2xl border border-[#ECE8E1] focus:border-[#FFB3C6] focus:bg-white focus:outline-none text-sm"
+                    >
+                    <button 
+                        type="button" 
+                        id="add-btn"
+                        class="bg-[#FF8FA3] active:bg-[#FF758F] text-white font-bold px-4 py-3 rounded-2xl shrink-0 text-sm cursor-pointer"
+                    >
+                        추가
+                    </button>
+                </div>
+            </div>
+
+            <!-- 원터치 육아 루틴 퀵 버튼 영역 -->
+            <div class="px-5 pb-3.5 w-full">
+                <div class="flex justify-between items-center mb-1.5">
+                    <p class="text-[11px] font-bold text-[#9C897E] pl-1">터치 한 번으로 빠른 추가 (아이 &gt; 어른 &gt; 기타)</p>
+                    <button 
+                        type="button" 
+                        id="open-routine-modal-btn"
+                        class="text-[11px] font-bold text-[#8E7D73] bg-[#F7F5F2] active:bg-[#EFECE6] px-2.5 py-1 rounded-full border border-[#E8E3DC] cursor-pointer"
+                    >
+                        관리
+                    </button>
+                </div>
+                <div id="quick-routines" class="flex flex-wrap gap-1.5"></div>
+            </div>
+        </div>
+
+        <!-- 필터 탭 (섹션 제목 + 구분선 + 상태 필터 + 카테고리 필터 + 순서 편집 토글) -->
+        <div class="px-5 pt-3.5 pb-3 space-y-2 border-t border-dashed border-[#E6E0D6] border-b border-solid border-b-[#F2EFE9]">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-[#8E7D73]">할 일 목록</span>
+            </div>
+            <div class="flex justify-between items-center gap-1">
+                <div class="flex gap-1 bg-[#F5F3EF] p-1 rounded-xl">
+                    <button type="button" data-filter="all" class="filter-tab text-[#9C897E] font-bold text-xs px-3 py-1.5 rounded-lg cursor-pointer">전체</button>
+                    <button type="button" data-filter="active" class="filter-tab bg-white text-[#FF758F] font-bold text-xs px-3 py-1.5 rounded-lg shadow-2xs cursor-pointer">할 일</button>
+                    <button type="button" data-filter="completed" class="filter-tab text-[#9C897E] font-bold text-xs px-3 py-1.5 rounded-lg cursor-pointer">완료</button>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" id="toggle-reorder-btn" class="flex items-center gap-1 text-[11px] font-bold text-[#8E7D73] bg-[#F5F3EF] px-2.5 py-1.5 rounded-lg border border-transparent cursor-pointer transition-colors">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path>
+                        </svg>
+                        <span>순서</span>
+                    </button>
+                    <button type="button" id="clear-done-btn" class="text-[11px] text-[#B09E94] hover:text-[#FF758F] font-bold px-1.5 py-1 hidden cursor-pointer">
+                        완료 삭제
+                    </button>
+                </div>
+            </div>
+
+            <!-- 카테고리별 필터링 탭 -->
+            <div class="flex items-center gap-1.5 overflow-x-auto py-1">
+                <button type="button" data-cat-filter="all" class="cat-filter-tab bg-[#3D3532] text-white border-2 border-[#3D3532] font-bold text-[11px] px-2.5 py-1 rounded-full shrink-0 cursor-pointer">대상 전체</button>
+                <button type="button" data-cat-filter="baby" class="cat-filter-tab bg-[#FFF0F3] text-[#D86C84] border-2 border-transparent font-bold text-[11px] px-2.5 py-1 rounded-full opacity-65 shrink-0 cursor-pointer">아이만</button>
+                <button type="button" data-cat-filter="adult" class="cat-filter-tab bg-[#EFF8F3] text-[#5E8B7E] border-2 border-transparent font-bold text-[11px] px-2.5 py-1 rounded-full opacity-65 shrink-0 cursor-pointer">어른만</button>
+                <button type="button" data-cat-filter="etc" class="cat-filter-tab bg-[#FDF4E7] text-[#A67B5B] border-2 border-transparent font-bold text-[11px] px-2.5 py-1 rounded-full opacity-65 shrink-0 cursor-pointer">기타만</button>
+            </div>
+        </div>
+
+        <!-- 투두 리스트 목록 (그룹별 파스텔 박스 분리 컨테이너) -->
+        <main class="flex-1 p-5 overflow-y-auto bg-white">
+            <div id="todo-groups-container" class="space-y-3.5"></div>
+
+            <!-- 빈 목록 안내 -->
+            <div id="empty-box" class="hidden text-center py-12">
+                <p class="text-sm font-bold text-[#5C4B43]">해당하는 할 일이 없어요</p>
+                <p class="text-xs text-[#9C897E] mt-1">위 입력창이나 퀵 버튼으로 할 일을 추가해 보세요!</p>
+            </div>
+        </main>
+
+    </div>
+
+    <!-- 가족 코드 설정 모달 (부부 실시간 동기화용) -->
+    <div id="family-modal" class="fixed inset-0 bg-[#4A3B35]/40 backdrop-blur-[1px] z-50 hidden flex justify-center items-center p-4">
+        <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-[#ECEAE6] overflow-hidden">
+            <div class="bg-[#F2F4FF] px-5 py-4 flex justify-between items-center border-b border-[#DCE2FF]">
+                <h2 class="text-lg font-cute text-[#3D3532]">부부 공유 가족 코드 설정</h2>
+                <button type="button" id="close-family-modal-btn" class="bg-white text-[#6B7AA1] font-bold text-xs px-3 py-1.5 rounded-xl border border-[#DCE2FF] cursor-pointer">
+                    닫기
+                </button>
+            </div>
+            <div class="p-5 space-y-3.5">
+                <p class="text-xs text-[#5C4B43] leading-relaxed">
+                    남편분과 <strong>똑같은 가족 코드</strong>를 입력하면 할 일 목록과 퀵 루틴 버튼이 실시간으로 함께 공유됩니다.
+                </p>
+                <div>
+                    <label class="block text-[11px] font-bold text-[#9C897E] mb-1.5">우리 집 가족 코드 (영문/숫자/한글)</label>
+                    <input 
+                        type="text" 
+                        id="family-code-input" 
+                        placeholder="예: 우리집1004" 
+                        class="w-full bg-[#F8F6F3] text-[#3D3532] placeholder-[#B09E94] px-3.5 py-2.5 rounded-xl border border-[#ECE8E1] focus:border-[#6B7AA1] focus:bg-white focus:outline-none text-sm font-bold"
+                    >
+                </div>
+                <div id="sync-status-msg" class="text-[11px] text-[#6B7AA1] bg-[#F8F9FF] p-2.5 rounded-xl border border-[#E5E9FF]">
+                    연결 상태를 확인하고 있습니다...
+                </div>
+                <button 
+                    type="button" 
+                    id="save-family-code-btn"
+                    class="w-full bg-[#6B7AA1] active:bg-[#58678D] text-white font-bold py-3 rounded-xl text-sm cursor-pointer"
+                >
+                    이 가족 코드로 연결하기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 퀵 루틴 관리 페이지 (모달) -->
+    <div id="routine-modal" class="fixed inset-0 bg-[#4A3B35]/40 backdrop-blur-[1px] z-50 hidden flex justify-center items-end sm:items-center p-0 sm:p-4">
+        <div class="w-full max-w-md bg-[#FFFDF9] rounded-t-[2rem] sm:rounded-[2rem] shadow-2xl border border-[#F3E7D8] max-h-[85vh] flex flex-col overflow-hidden">
+            
+            <!-- 모달 헤더 -->
+            <div class="bg-[#FFE5EC] px-5 py-4 flex justify-between items-center border-b border-[#FFC2D1]/50">
+                <h2 class="text-lg font-cute text-[#4A3B35]">퀵 루틴 버튼 관리</h2>
+                <button type="button" id="close-routine-modal-btn" class="bg-white/80 text-[#9E6B78] font-bold text-xs px-3 py-1.5 rounded-xl border border-[#FFC2D1] cursor-pointer">
+                    닫기
+                </button>
+            </div>
+
+            <!-- 새 퀵 루틴 추가 폼 -->
+            <div class="p-4 bg-[#FDF8F2] border-b border-[#F3E7D8]">
+                <p class="text-xs font-bold text-[#9C897E] mb-2">새 퀵 루틴 추가하기</p>
+                <div class="flex items-center gap-1.5 mb-2.5">
+                    <input 
+                        type="text" 
+                        id="new-routine-label" 
+                        placeholder="버튼 이름 (예: 비타민 먹이기)" 
+                        class="flex-1 min-w-0 bg-white text-[#5C4B43] placeholder-[#B09E94] px-3 py-2.5 rounded-xl border border-[#EAD5B7] focus:border-[#FFB3C6] focus:outline-none text-sm"
+                    >
+                    <button 
+                        type="button" 
+                        id="add-routine-btn" 
+                        class="bg-[#FF8FA3] active:bg-[#FF758F] text-white font-bold px-4 py-2.5 rounded-xl text-xs shrink-0 cursor-pointer"
+                    >
+                        등록
+                    </button>
+                </div>
+                <!-- 3가지 대상(우선순위) 선택 -->
+                <div class="flex items-center gap-2">
+                    <span class="text-[11px] font-bold text-[#9C897E]">대상 구분:</span>
+                    <div id="category-picker" class="flex gap-1.5">
+                        <button type="button" data-cat="baby" class="cat-opt text-xs font-bold px-3 py-1 rounded-full bg-[#FFF0F3] text-[#D86C84] border-2 border-[#FF8FA3] cursor-pointer">아이 (핑크)</button>
+                        <button type="button" data-cat="adult" class="cat-opt text-xs font-bold px-3 py-1 rounded-full bg-[#EFF8F3] text-[#5E8B7E] border border-[#C6E2D3] opacity-60 cursor-pointer">어른 (민트)</button>
+                        <button type="button" data-cat="etc" class="cat-opt text-xs font-bold px-3 py-1 rounded-full bg-[#FDF4E7] text-[#A67B5B] border border-[#EAD5B7] opacity-60 cursor-pointer">기타 (베이지)</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 등록된 퀵 루틴 리스트 (수정/삭제) -->
+            <div class="flex-1 p-4 overflow-y-auto">
+                <p class="text-xs font-bold text-[#9C897E] mb-2">등록된 퀵 루틴 목록 (우선순위 자동 정렬)</p>
+                <ul id="routine-manage-list" class="space-y-2"></ul>
+            </div>
+
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =========================================================================
+        // [외부 배포 시 설정 영역]
+        // 직접 Firebase 프로젝트를 만들어 배포할 때 아래 myCustomFirebaseConfig 값을
+        // Firebase 콘솔에서 복사한 설정값으로 교체해 주세요!
+        // =========================================================================
+        const myCustomFirebaseConfig = {
+            apiKey: "AIzaSyCEq46cxbAoTx5qeSxsHJ7bAIqyj2rHbDE",
+            authDomain: "my-baby-todo.firebaseapp.com",
+            projectId: "my-baby-todo",
+            storageBucket: "my-baby-todo.firebasestorage.app",
+            messagingSenderId: "150645303436",
+            appId: "1:150645303436:web:48e112afaf3ede01f733a9"
+        };
+
+        // 카테고리별 우선순위 및 파스텔 컬러 정의
+        const categoryMeta = {
+            baby: {
+                label: '아이',
+                priority: 1,
+                btnClass: 'bg-[#FFF0F3] active:bg-[#FFE5EC] text-[#D86C84] border-[#FFC2D1]',
+                badgeClass: 'bg-[#FFF0F3] text-[#D86C84] border-[#FFC2D1]',
+                cardBorder: 'border-[#FFD6E0]',
+                groupBg: 'bg-[#FFF5F7]/90 border-[#FFD6E0]',
+                groupTitleClass: 'text-[#D86C84]'
+            },
+            adult: {
+                label: '어른',
+                priority: 2,
+                btnClass: 'bg-[#EFF8F3] active:bg-[#DCF0E5] text-[#5E8B7E] border-[#C6E2D3]',
+                badgeClass: 'bg-[#EFF8F3] text-[#5E8B7E] border-[#C6E2D3]',
+                cardBorder: 'border-[#D4EAE0]',
+                groupBg: 'bg-[#F2FAF6]/90 border-[#CBE6D8]',
+                groupTitleClass: 'text-[#5E8B7E]'
+            },
+            etc: {
+                label: '기타',
+                priority: 3,
+                btnClass: 'bg-[#FDF4E7] active:bg-[#F9E8D2] text-[#A67B5B] border-[#EAD5B7]',
+                badgeClass: 'bg-[#FDF4E7] text-[#A67B5B] border-[#EAD5B7]',
+                cardBorder: 'border-[#EFE0CC]',
+                groupBg: 'bg-[#FCF6EE]/90 border-[#EAD9C3]',
+                groupTitleClass: 'text-[#A67B5B]'
+            }
+        };
+
+        // 기본 샘플 데이터
+        const defaultTodos = [
+            { id: 1, text: '젖병 열탕 소독하기', category: 'baby', done: false },
+            { id: 2, text: '점심 식사 챙겨 먹기', category: 'adult', done: false },
+            { id: 3, text: '기저귀 택배 박스 정리', category: 'etc', done: false }
+        ];
+
+        const defaultRoutines = [
+            { id: 101, label: '수유하기', category: 'baby' },
+            { id: 102, label: '기저귀 갈기', category: 'baby' },
+            { id: 103, label: '낮잠 재우기', category: 'baby' },
+            { id: 104, label: '이유식 먹이기', category: 'baby' },
+            { id: 105, label: '영양제 챙겨 먹기', category: 'adult' },
+            { id: 106, label: '물 한 잔 마시기', category: 'adult' },
+            { id: 107, label: '빨래 돌리기', category: 'etc' }
+        ];
+
+        let todos = [...defaultTodos];
+        let quickRoutines = [...defaultRoutines];
+        let currentFilter = 'active';
+        let currentCatFilter = 'all';
+        let selectedInputCategory = 'baby';
+        let isReorderMode = false;
+        let selectedRoutineCategory = 'baby';
+        let editingRoutineId = null;
+
+        // 가족 코드 (기본값) 및 Firebase 상태 변수
+        let familyCode = '우리집';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let unsubscribeRoom = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'family-baby-todo';
+
+        // 가족 코드 안전 문자열 변환 (Firestore 문서 ID용)
+        function sanitizeFamilyId(raw) {
+            const trimmed = (raw || '').trim();
+            if (!trimmed) return 'default-family';
+            return encodeURIComponent(trimmed).replace(/\./g, '%2E');
+        }
+
+        function updateSyncUI(isConnected, message) {
+            const dot = document.getElementById('sync-dot');
+            const label = document.getElementById('current-family-label');
+            const msgBox = document.getElementById('sync-status-msg');
+
+            label.textContent = familyCode || '미설정';
+            if (isConnected) {
+                dot.className = 'w-2 h-2 rounded-full bg-[#4CAF50]';
+                msgBox.textContent = message || ('실시간 공유 연결됨 (가족 코드: ' + familyCode + ')');
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-[#FF8FA3]';
+                msgBox.textContent = message || '클라우드 연결 대기 중 (Firebase 설정값을 확인해 주세요)';
+            }
+        }
+
+        // Firestore 실시간 구독 연결
+        function subscribeToFamilyRoom(code) {
+            familyCode = (code || '').trim() || '우리집';
+            document.getElementById('family-code-input').value = familyCode;
+
+            if (!db || !currentUser) {
+                updateSyncUI(false, 'Firebase 설정이 완료되면 실시간 동기화가 시작됩니다.');
+                return;
+            }
+
+            if (unsubscribeRoom) {
+                unsubscribeRoom();
+                unsubscribeRoom = null;
+            }
+
+            const docId = sanitizeFamilyId(familyCode);
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'family_rooms', docId);
+
+            updateSyncUI(true, '가족방 [' + familyCode + '] 실시간 연결 중...');
+
+            unsubscribeRoom = onSnapshot(roomRef, (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (Array.isArray(data.todos)) todos = data.todos;
+                    if (Array.isArray(data.quickRoutines)) quickRoutines = data.quickRoutines;
+                    renderQuickButtons();
+                    render();
+                    if (!document.getElementById('routine-modal').classList.contains('hidden')) {
+                        renderRoutineManageList();
+                    }
+                } else {
+                    // 처음 생성되는 가족 코드라면 현재 기본 데이터를 초기 저장
+                    saveCloudData();
+                }
+                updateSyncUI(true, '실시간 동기화 완료 · 가족방: ' + familyCode);
+            }, (error) => {
+                console.error('Firestore 구독 오류:', error);
+                updateSyncUI(false, '연결 오류: Firestore 권한 규칙 또는 네트워크를 확인해 주세요.');
+            });
+        }
+
+        // 클라우드 데이터 저장
+        async function saveCloudData() {
+            if (!db || !currentUser) return;
+            try {
+                const docId = sanitizeFamilyId(familyCode);
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'family_rooms', docId);
+                await setDoc(roomRef, {
+                    familyCode: familyCode,
+                    todos: todos,
+                    quickRoutines: quickRoutines,
+                    updatedAt: Date.now()
+                }, { merge: true });
+            } catch (e) {
+                console.error('저장 실패:', e);
+            }
+        }
+
+        // Firebase 초기화 및 익명 인증
+        async function initFirebase() {
+            let config = null;
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                try {
+                    config = JSON.parse(__firebase_config);
+                } catch (e) {}
+            } else if (myCustomFirebaseConfig && myCustomFirebaseConfig.apiKey) {
+                config = myCustomFirebaseConfig;
+            }
+
+            // URL 파라미터에 ?family=코드 가 있으면 우선 적용
+            const urlParams = new URLSearchParams(window.location.search);
+            const paramFamily = urlParams.get('family');
+            if (paramFamily) {
+                familyCode = paramFamily;
+            }
+
+            if (!config) {
+                updateSyncUI(false, '오프라인 모드입니다. 배포 시 Firebase 설정값을 입력해 주세요.');
+                return;
+            }
+
+            try {
+                const app = initializeApp(config);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                subscribeToFamilyRoom(familyCode);
+            } catch (err) {
+                console.error('Firebase 초기화 실패:', err);
+                updateSyncUI(false, 'Firebase 인증에 실패했습니다. 설정값을 확인해 주세요.');
+            }
+        }
+
+        function sortTodosByPriority() {
+            todos.sort((a, b) => {
+                if (a.done !== b.done) return a.done ? 1 : -1;
+                const pA = (categoryMeta[a.category] || categoryMeta.etc).priority;
+                const pB = (categoryMeta[b.category] || categoryMeta.etc).priority;
+                return pA - pB;
+            });
+        }
+
+        function sortRoutinesByPriority() {
+            quickRoutines.sort((a, b) => {
+                const pA = (categoryMeta[a.category] || categoryMeta.etc).priority;
+                const pB = (categoryMeta[b.category] || categoryMeta.etc).priority;
+                return pA - pB;
+            });
+        }
+
+        function setTodayDate() {
+            const now = new Date();
+            const days = ['일', '월', '화', '수', '목', '금', '토'];
+            const text = `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 (${days[now.getDay()]})`;
+            document.getElementById('header-date').textContent = text;
+        }
+
+        function render() {
+            sortTodosByPriority();
+
+            const containerEl = document.getElementById('todo-groups-container');
+            const emptyBox = document.getElementById('empty-box');
+            const statusBadge = document.getElementById('status-badge');
+            const progressFill = document.getElementById('progress-fill');
+            const clearDoneBtn = document.getElementById('clear-done-btn');
+
+            const totalCount = todos.length;
+            const doneCount = todos.filter(item => item.done).length;
+            statusBadge.textContent = `${doneCount} / ${totalCount} 완료`;
+            
+            const percent = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
+            progressFill.style.width = `${percent}%`;
+
+            if (doneCount > 0) {
+                clearDoneBtn.classList.remove('hidden');
+            } else {
+                clearDoneBtn.classList.add('hidden');
+            }
+
+            const filtered = todos.filter(item => {
+                let statusMatch = true;
+                if (currentFilter === 'active') statusMatch = !item.done;
+                if (currentFilter === 'completed') statusMatch = item.done;
+
+                let catMatch = true;
+                if (currentCatFilter !== 'all') {
+                    catMatch = (item.category || 'etc') === currentCatFilter;
+                }
+                return statusMatch && catMatch;
+            });
+
+            containerEl.innerHTML = '';
+
+            if (filtered.length === 0) {
+                emptyBox.classList.remove('hidden');
+                return;
+            }
+            emptyBox.classList.add('hidden');
+
+            function createTodoItemElement(item) {
+                const catKey = item.category || 'etc';
+                const meta = categoryMeta[catKey] || categoryMeta.etc;
+
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all ' + 
+                    (item.done ? 'bg-white/70 border-transparent' : 'bg-white shadow-xs ' + meta.cardBorder);
+
+                const leftDiv = document.createElement('div');
+                leftDiv.className = 'flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer';
+                leftDiv.onclick = () => toggleTodo(item.id);
+
+                const checkCircle = document.createElement('span');
+                checkCircle.className = 'w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold border-2 ' +
+                    (item.done ? 'bg-[#FFB3C6] border-[#FFB3C6] text-white' : 'border-[#FFC2D1] bg-[#FFFDF9] text-transparent');
+                checkCircle.textContent = '✓';
+
+                const textSpan = document.createElement('span');
+                textSpan.className = 'text-sm break-words leading-snug ' +
+                    (item.done ? 'line-through text-[#B09E94]' : 'text-[#5C4B43] font-medium');
+                textSpan.textContent = item.text;
+
+                leftDiv.appendChild(checkCircle);
+
+                if (item.done) {
+                    const doneCatBadge = document.createElement('span');
+                    doneCatBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#EFEAE4] text-[#9C897E] shrink-0';
+                    doneCatBadge.textContent = meta.label;
+                    leftDiv.appendChild(doneCatBadge);
+                }
+
+                leftDiv.appendChild(textSpan);
+
+                const rightGroup = document.createElement('div');
+                rightGroup.className = 'flex items-center gap-1 shrink-0';
+
+                if (!item.done && isReorderMode) {
+                    const sameGroup = todos.filter(t => !t.done && (t.category || 'etc') === catKey);
+                    const posInGroup = sameGroup.findIndex(t => t.id === item.id);
+
+                    const upBtn = document.createElement('button');
+                    upBtn.type = 'button';
+                    upBtn.textContent = '▲';
+                    upBtn.className = 'text-[10px] px-1.5 py-1 rounded-md font-bold cursor-pointer ' +
+                        (posInGroup > 0 ? 'text-[#5C4B43] bg-[#F5EBE0]' : 'text-[#E5DCD3] cursor-default');
+                    if (posInGroup > 0) {
+                        upBtn.onclick = () => moveTodoWithinCategory(item.id, -1);
+                    }
+
+                    const downBtn = document.createElement('button');
+                    downBtn.type = 'button';
+                    downBtn.textContent = '▼';
+                    downBtn.className = 'text-[10px] px-1.5 py-1 rounded-md font-bold cursor-pointer ' +
+                        (posInGroup < sameGroup.length - 1 ? 'text-[#5C4B43] bg-[#F5EBE0]' : 'text-[#E5DCD3] cursor-default');
+                    if (posInGroup < sameGroup.length - 1) {
+                        downBtn.onclick = () => moveTodoWithinCategory(item.id, 1);
+                    }
+
+                    rightGroup.appendChild(upBtn);
+                    rightGroup.appendChild(downBtn);
+                }
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'text-[#C8B8AF] hover:text-[#FF758F] px-1.5 py-1 text-xs font-bold cursor-pointer';
+                delBtn.textContent = '삭제';
+                delBtn.onclick = () => deleteTodo(item.id);
+
+                rightGroup.appendChild(delBtn);
+
+                li.appendChild(leftDiv);
+                li.appendChild(rightGroup);
+                return li;
+            }
+
+            ['baby', 'adult', 'etc'].forEach(catKey => {
+                const groupItems = filtered.filter(item => !item.done && (item.category || 'etc') === catKey);
+                if (groupItems.length === 0) return;
+
+                const meta = categoryMeta[catKey];
+                const section = document.createElement('section');
+                section.className = 'p-3 rounded-2xl border ' + meta.groupBg;
+
+                const header = document.createElement('div');
+                header.className = 'flex items-center justify-between mb-2 px-1';
+
+                const titleSpan = document.createElement('span');
+                titleSpan.className = 'text-xs font-bold ' + meta.groupTitleClass;
+                titleSpan.textContent = `${meta.label} · ${groupItems.length}`;
+
+                header.appendChild(titleSpan);
+                section.appendChild(header);
+
+                const ul = document.createElement('ul');
+                ul.className = 'space-y-2';
+                groupItems.forEach(item => ul.appendChild(createTodoItemElement(item)));
+
+                section.appendChild(ul);
+                containerEl.appendChild(section);
+            });
+
+            const completedItems = filtered.filter(item => item.done);
+            if (completedItems.length > 0) {
+                const doneSection = document.createElement('section');
+                doneSection.className = 'p-3 rounded-2xl border bg-[#F6F0E8]/80 border-[#E8DDD0]';
+
+                const doneHeader = document.createElement('div');
+                doneHeader.className = 'flex items-center justify-between mb-2 px-1';
+
+                const doneTitle = document.createElement('span');
+                doneTitle.className = 'text-xs font-bold text-[#9C897E]';
+                doneTitle.textContent = `완료됨 · ${completedItems.length}`;
+
+                doneHeader.appendChild(doneTitle);
+                doneSection.appendChild(doneHeader);
+
+                const doneUl = document.createElement('ul');
+                doneUl.className = 'space-y-2';
+                completedItems.forEach(item => doneUl.appendChild(createTodoItemElement(item)));
+
+                doneSection.appendChild(doneUl);
+                containerEl.appendChild(doneSection);
+            }
+        }
+
+        function moveTodoWithinCategory(id, direction) {
+            const idx = todos.findIndex(t => t.id === id);
+            if (idx === -1) return;
+            const targetItem = todos[idx];
+            const targetCat = targetItem.category || 'etc';
+
+            let swapIdx = idx + direction;
+            while (swapIdx >= 0 && swapIdx < todos.length) {
+                const candidate = todos[swapIdx];
+                if (!candidate.done && (candidate.category || 'etc') === targetCat) {
+                    todos[idx] = candidate;
+                    todos[swapIdx] = targetItem;
+                    render();
+                    saveCloudData();
+                    return;
+                }
+                swapIdx += direction;
+            }
+        }
+
+        function renderQuickButtons() {
+            sortRoutinesByPriority();
+            const container = document.getElementById('quick-routines');
+            container.innerHTML = '';
+
+            if (quickRoutines.length === 0) {
+                const guide = document.createElement('p');
+                guide.className = 'text-xs text-[#B09E94] py-1';
+                guide.textContent = '우측 [관리] 버튼을 눌러 자주 쓰는 루틴을 추가해 보세요!';
+                container.appendChild(guide);
+                return;
+            }
+
+            quickRoutines.forEach(r => {
+                const catKey = r.category || 'etc';
+                const meta = categoryMeta[catKey] || categoryMeta.etc;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'border text-xs font-bold px-2.5 py-1.5 rounded-xl transition-transform active:scale-95 cursor-pointer ' + meta.btnClass;
+                btn.textContent = '+ ' + r.label;
+                btn.onclick = () => addTodo(r.label, catKey);
+                container.appendChild(btn);
+            });
+        }
+
+        function renderRoutineManageList() {
+            sortRoutinesByPriority();
+            const listEl = document.getElementById('routine-manage-list');
+            listEl.innerHTML = '';
+
+            if (quickRoutines.length === 0) {
+                const empty = document.createElement('li');
+                empty.className = 'text-center py-6 text-xs text-[#9C897E]';
+                empty.textContent = '등록된 퀵 루틴이 없습니다. 위에서 새로 등록해 보세요!';
+                listEl.appendChild(empty);
+                return;
+            }
+
+            quickRoutines.forEach(r => {
+                const catKey = r.category || 'etc';
+                const meta = categoryMeta[catKey] || categoryMeta.etc;
+
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between gap-2 p-3 rounded-2xl bg-white border border-[#F3E7D8] shadow-sm';
+
+                if (editingRoutineId === r.id) {
+                    const editWrap = document.createElement('div');
+                    editWrap.className = 'flex flex-col gap-2 flex-1 min-w-0';
+
+                    const topRow = document.createElement('div');
+                    topRow.className = 'flex items-center gap-1.5';
+
+                    const catSelect = document.createElement('select');
+                    catSelect.className = 'bg-[#FDF8F2] border border-[#EAD5B7] rounded-lg px-2 py-1.5 text-xs font-bold text-[#5C4B43] focus:outline-none';
+                    ['baby', 'adult', 'etc'].forEach(k => {
+                        const opt = document.createElement('option');
+                        opt.value = k;
+                        opt.textContent = categoryMeta[k].label;
+                        if (k === catKey) opt.selected = true;
+                        catSelect.appendChild(opt);
+                    });
+
+                    const labelInput = document.createElement('input');
+                    labelInput.type = 'text';
+                    labelInput.value = r.label;
+                    labelInput.className = 'flex-1 min-w-0 bg-[#FDF8F2] border border-[#FFB3C6] rounded-lg px-2.5 py-1.5 text-sm focus:outline-none';
+
+                    topRow.appendChild(catSelect);
+                    topRow.appendChild(labelInput);
+
+                    const actionRow = document.createElement('div');
+                    actionRow.className = 'flex justify-end gap-1.5';
+
+                    const saveBtn = document.createElement('button');
+                    saveBtn.type = 'button';
+                    saveBtn.textContent = '저장';
+                    saveBtn.className = 'bg-[#FF8FA3] text-white text-xs font-bold px-3 py-1 rounded-lg cursor-pointer';
+                    saveBtn.onclick = () => {
+                        const newLabel = labelInput.value.trim();
+                        if (!newLabel) return;
+                        r.label = newLabel;
+                        r.category = catSelect.value;
+                        editingRoutineId = null;
+                        renderQuickButtons();
+                        renderRoutineManageList();
+                        saveCloudData();
+                    };
+
+                    const cancelBtn = document.createElement('button');
+                    cancelBtn.type = 'button';
+                    cancelBtn.textContent = '취소';
+                    cancelBtn.className = 'bg-[#F5EBE0] text-[#9C897E] text-xs font-bold px-2.5 py-1 rounded-lg cursor-pointer';
+                    cancelBtn.onclick = () => {
+                        editingRoutineId = null;
+                        renderRoutineManageList();
+                    };
+
+                    actionRow.appendChild(saveBtn);
+                    actionRow.appendChild(cancelBtn);
+
+                    editWrap.appendChild(topRow);
+                    editWrap.appendChild(actionRow);
+                    li.appendChild(editWrap);
+                } else {
+                    const infoDiv = document.createElement('div');
+                    infoDiv.className = 'flex items-center gap-2 flex-1 min-w-0';
+
+                    const catTag = document.createElement('span');
+                    catTag.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ' + meta.badgeClass;
+                    catTag.textContent = meta.label;
+
+                    const badge = document.createElement('span');
+                    badge.className = 'border text-xs font-bold px-2.5 py-1 rounded-xl truncate ' + meta.btnClass;
+                    badge.textContent = r.label;
+
+                    infoDiv.appendChild(catTag);
+                    infoDiv.appendChild(badge);
+
+                    const btnGroup = document.createElement('div');
+                    btnGroup.className = 'flex items-center gap-1.5 shrink-0';
+
+                    const editBtn = document.createElement('button');
+                    editBtn.type = 'button';
+                    editBtn.textContent = '수정';
+                    editBtn.className = 'text-xs font-bold text-[#6B7AA1] bg-[#F2F4FF] px-2.5 py-1.5 rounded-lg cursor-pointer';
+                    editBtn.onclick = () => {
+                        editingRoutineId = r.id;
+                        renderRoutineManageList();
+                    };
+
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.textContent = '삭제';
+                    delBtn.className = 'text-xs font-bold text-[#D86C84] bg-[#FFF0F3] px-2.5 py-1.5 rounded-lg cursor-pointer';
+                    delBtn.onclick = () => {
+                        quickRoutines = quickRoutines.filter(item => item.id !== r.id);
+                        renderQuickButtons();
+                        renderRoutineManageList();
+                        saveCloudData();
+                    };
+
+                    btnGroup.appendChild(editBtn);
+                    btnGroup.appendChild(delBtn);
+
+                    li.appendChild(infoDiv);
+                    li.appendChild(btnGroup);
+                }
+
+                listEl.appendChild(li);
+            });
+        }
+
+        function addTodo(customText, customCategory) {
+            const inputEl = document.getElementById('todo-input');
+            const isQuick = typeof customText === 'string';
+            const text = isQuick ? customText.trim() : inputEl.value.trim();
+            const category = customCategory || selectedInputCategory || 'baby';
+            
+            if (!text) {
+                if (!isQuick) inputEl.focus();
+                return;
+            }
+
+            todos.unshift({
+                id: Date.now() + Math.floor(Math.random() * 1000),
+                text: text,
+                category: category,
+                done: false
+            });
+
+            if (!isQuick) {
+                inputEl.value = '';
+            }
+            render();
+            saveCloudData();
+        }
+
+        function toggleTodo(id) {
+            todos = todos.map(item => {
+                if (item.id === id) item.done = !item.done;
+                return item;
+            });
+            render();
+            saveCloudData();
+        }
+
+        function deleteTodo(id) {
+            todos = todos.filter(item => item.id !== id);
+            render();
+            saveCloudData();
+        }
+
+        function changeFilter(filterName) {
+            currentFilter = filterName;
+            document.querySelectorAll('.filter-tab').forEach(tab => {
+                if (tab.getAttribute('data-filter') === filterName) {
+                    tab.className = 'filter-tab bg-white text-[#FF758F] font-bold text-xs px-3 py-1.5 rounded-lg shadow-2xs cursor-pointer';
+                } else {
+                    tab.className = 'filter-tab text-[#9C897E] font-bold text-xs px-3 py-1.5 rounded-lg cursor-pointer';
+                }
+            });
+            render();
+        }
+
+        function changeCatFilter(catName) {
+            currentCatFilter = catName;
+            document.querySelectorAll('.cat-filter-tab').forEach(tab => {
+                const c = tab.getAttribute('data-cat-filter');
+                tab.classList.remove('border-[#3D3532]', 'border-[#FF8FA3]', 'border-[#5E8B7E]', 'border-[#A67B5B]', 'border-transparent', 'opacity-65');
+                if (c === catName) {
+                    if (c === 'all') tab.classList.add('border-[#3D3532]');
+                    if (c === 'baby') tab.classList.add('border-[#FF8FA3]');
+                    if (c === 'adult') tab.classList.add('border-[#5E8B7E]');
+                    if (c === 'etc') tab.classList.add('border-[#A67B5B]');
+                } else {
+                    tab.classList.add('border-transparent', 'opacity-65');
+                }
+            });
+            render();
+        }
+
+        function toggleReorderMode() {
+            isReorderMode = !isReorderMode;
+            const btn = document.getElementById('toggle-reorder-btn');
+            if (isReorderMode) {
+                btn.className = 'flex items-center gap-1 text-[11px] font-bold text-white bg-[#FF8FA3] px-2.5 py-1.5 rounded-lg border border-[#FF8FA3] shadow-2xs cursor-pointer transition-colors';
+            } else {
+                btn.className = 'flex items-center gap-1 text-[11px] font-bold text-[#8E7D73] bg-[#F5F3EF] px-2.5 py-1.5 rounded-lg border border-transparent cursor-pointer transition-colors';
+            }
+            render();
+        }
+
+        // 이벤트 리스너 등록
+        document.getElementById('add-btn').addEventListener('click', () => addTodo());
+        document.getElementById('todo-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                addTodo();
+            }
+        });
+
+        document.querySelectorAll('.input-cat-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                selectedInputCategory = this.getAttribute('data-cat');
+                document.querySelectorAll('.input-cat-btn').forEach(el => {
+                    el.classList.remove('border-2', 'border-[#FF8FA3]', 'border-[#5E8B7E]', 'border-[#A67B5B]');
+                    el.classList.add('border', 'opacity-60');
+                });
+                this.classList.remove('border', 'opacity-60');
+                this.classList.add('border-2');
+                if (selectedInputCategory === 'baby') this.classList.add('border-[#FF8FA3]');
+                if (selectedInputCategory === 'adult') this.classList.add('border-[#5E8B7E]');
+                if (selectedInputCategory === 'etc') this.classList.add('border-[#A67B5B]');
+            });
+        });
+
+        // 가족 코드 모달 열기/닫기/저장
+        document.getElementById('open-family-modal-btn').addEventListener('click', () => {
+            document.getElementById('family-code-input').value = familyCode;
+            document.getElementById('family-modal').classList.remove('hidden');
+        });
+        document.getElementById('close-family-modal-btn').addEventListener('click', () => {
+            document.getElementById('family-modal').classList.add('hidden');
+        });
+        document.getElementById('save-family-code-btn').addEventListener('click', () => {
+            const newCode = document.getElementById('family-code-input').value.trim();
+            if (!newCode) return;
+            subscribeToFamilyRoom(newCode);
+            document.getElementById('family-modal').classList.add('hidden');
+        });
+
+        // 퀵 루틴 관리 모달
+        document.getElementById('open-routine-modal-btn').addEventListener('click', () => {
+            editingRoutineId = null;
+            renderRoutineManageList();
+            document.getElementById('routine-modal').classList.remove('hidden');
+        });
+        document.getElementById('close-routine-modal-btn').addEventListener('click', () => {
+            editingRoutineId = null;
+            document.getElementById('routine-modal').classList.add('hidden');
+        });
+
+        document.querySelectorAll('.cat-opt').forEach(opt => {
+            opt.addEventListener('click', function() {
+                selectedRoutineCategory = this.getAttribute('data-cat');
+                document.querySelectorAll('.cat-opt').forEach(el => {
+                    el.classList.remove('border-2', 'border-[#FF8FA3]', 'border-[#5E8B7E]', 'border-[#A67B5B]');
+                    el.classList.add('border', 'opacity-60');
+                });
+                this.classList.remove('border', 'opacity-60');
+                this.classList.add('border-2');
+                if (selectedRoutineCategory === 'baby') this.classList.add('border-[#FF8FA3]');
+                if (selectedRoutineCategory === 'adult') this.classList.add('border-[#5E8B7E]');
+                if (selectedRoutineCategory === 'etc') this.classList.add('border-[#A67B5B]');
+            });
+        });
+
+        document.getElementById('add-routine-btn').addEventListener('click', () => {
+            const labelInput = document.getElementById('new-routine-label');
+            const labelVal = labelInput.value.trim();
+            if (!labelVal) {
+                labelInput.focus();
+                return;
+            }
+            quickRoutines.push({
+                id: Date.now(),
+                label: labelVal,
+                category: selectedRoutineCategory
+            });
+            labelInput.value = '';
+            renderQuickButtons();
+            renderRoutineManageList();
+            saveCloudData();
+        });
+
+        document.querySelectorAll('.filter-tab').forEach(tab => {
+            tab.addEventListener('click', function() {
+                changeFilter(this.getAttribute('data-filter'));
+            });
+        });
+
+        document.querySelectorAll('.cat-filter-tab').forEach(tab => {
+            tab.addEventListener('click', function() {
+                changeCatFilter(this.getAttribute('data-cat-filter'));
+            });
+        });
+
+        document.getElementById('toggle-reorder-btn').addEventListener('click', toggleReorderMode);
+
+        let isAddAreaOpen = false;
+        document.getElementById('toggle-add-area-btn').addEventListener('click', () => {
+            isAddAreaOpen = !isAddAreaOpen;
+            const wrapper = document.getElementById('add-area-wrapper');
+            const textEl = document.getElementById('toggle-add-area-text');
+            const iconEl = document.getElementById('toggle-add-area-icon');
+
+            if (isAddAreaOpen) {
+                wrapper.classList.remove('hidden');
+                textEl.textContent = '접기';
+                iconEl.style.transform = 'rotate(0deg)';
+            } else {
+                wrapper.classList.add('hidden');
+                textEl.textContent = '펼치기';
+                iconEl.style.transform = 'rotate(180deg)';
+            }
+        });
+
+        document.getElementById('clear-done-btn').addEventListener('click', () => {
+            todos = todos.filter(item => !item.done);
+            render();
+            saveCloudData();
+        });
+
+        // 앱 시작
+        setTodayDate();
+        renderQuickButtons();
+        render();
+        initFirebase();
+    </script>
+</body>
+</html>

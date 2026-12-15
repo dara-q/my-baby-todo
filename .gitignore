@@ -1,0 +1,9 @@
+node_modules
+
+# 나중에 spa로 변경 후에 주석 풀기
+package-lock.json
+package.json
+
+# ai 코딩 도우미용 
+.agents
+skills-lock.json
