@@ -2,17 +2,64 @@ name: Gemini Issue to PR
 
 on:
   issues:
-    types: [opened]
+    types: [labeled]
   issue_comment:
     types: [created]
 
 jobs:
-  code-and-pr:
-    # 저장소 소유자/멤버가 이슈 본문이나 댓글에 @gemini-cli 를 적었을 때만 실행 (외부인 악용 방지)
+  # ==========================================
+  # 1단계: 코드 수정 없이 설계안만 댓글로 제안
+  # 트리거: 'gemini-plan' 라벨 부착 또는 댓글에 '@gemini-plan' 기재
+  # ==========================================
+  plan-only:
     if: |
       (github.event.issue.author_association == 'OWNER' || github.event.issue.author_association == 'MEMBER' || github.event.issue.author_association == 'COLLABORATOR') &&
-      ((github.event_name == 'issues' && contains(github.event.issue.body, '@gemini-cli')) ||
-      (github.event_name == 'issue_comment' && !github.event.issue.pull_request && contains(github.event.comment.body, '@gemini-cli')))
+      (
+        (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'gemini-plan') ||
+        (github.event_name == 'issue_comment' && !github.event.issue.pull_request && contains(github.event.comment.body, '@gemini-plan'))
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Run Gemini CLI (Plan)
+        uses: google-github-actions/run-gemini-cli@v0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          prompt: |
+            GitHub 이슈 #${{ github.event.issue.number }}에 대해 실제 코드를 수정하기 전, 구현 설계안만 작성해 주세요.
+            - 제목: ${{ github.event.issue.title }}
+            - 내용: ${{ github.event.issue.body }}
+            - 최근 댓글: ${{ github.event.comment.body }}
+
+            [필수 규칙]
+            1. 절대 파일을 수정하거나, 브랜치를 생성하거나, 커밋/PR을 만들지 마세요.
+            2. 저장소의 코드와 루트의 `GEMINI.md` 규칙을 먼저 파악한 뒤, 아래 항목을 포함해 한국어로 간결하게 설계안을 정리하세요.
+               - 수정/생성 예정 파일 목록 및 각 파일의 역할
+               - 핵심 구현 로직 및 UI/데이터 흐름 요약
+               - 확인이 필요한 사항이나 주의할 점
+            3. 작성한 설계안을 `gh issue comment ${{ github.event.issue.number }} --body "..."` 명령으로 이슈 댓글에 등록하고, 마지막에 "이 설계대로 진행하려면 `gemini-cli` 라벨을 붙이거나 `@gemini-cli ok` 댓글을 남겨주세요."라고 안내하세요.
+
+  # ==========================================
+  # 2단계: 승인(OK) 후 실제 브랜치 생성 및 PR 올리기
+  # 트리거: 'gemini-cli' 라벨 부착 또는 댓글에 '@gemini-cli' 기재
+  # ==========================================
+  code-and-pr:
+    if: |
+      (github.event.issue.author_association == 'OWNER' || github.event.issue.author_association == 'MEMBER' || github.event.issue.author_association == 'COLLABORATOR') &&
+      (
+        (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'gemini-cli') ||
+        (github.event_name == 'issue_comment' && !github.event.issue.pull_request && contains(github.event.comment.body, '@gemini-cli'))
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -20,39 +67,35 @@ jobs:
       pull-requests: write
 
     steps:
-      # 1. 반드시 main 브랜치를 기준으로 코드 받기
       - name: Checkout main branch
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
 
-      # 2. Git 커밋 작성자 정보 설정 (커밋 실패 방지)
       - name: Configure Git user
         run: |
           git config user.name "gemini-cli[bot]"
           git config user.email "gemini-cli[bot]@users.noreply.github.com"
 
-      # 3. Gemini CLI 실행 및 브랜치 생성 -> 개발 -> PR 요청
-      - name: Run Gemini CLI
+      - name: Run Gemini CLI (Implement & PR)
         uses: google-github-actions/run-gemini-cli@v0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           prompt: |
-            GitHub 이슈 #${{ github.event.issue.number }} 요청을 처리해 주세요.
+            GitHub 이슈 #${{ github.event.issue.number }} 요청을 구현하고 PR을 생성해 주세요.
             - 제목: ${{ github.event.issue.title }}
             - 내용: ${{ github.event.issue.body }}
-            - 댓글: ${{ github.event.comment.body }}
+            - 최근 댓글: ${{ github.event.comment.body }}
 
             [필수 작업 순서 및 규칙]
-            1. 현재 체크아웃된 `main` 브랜치가 최신 상태인지 확인하고, `main`에서 `feat/issue-${{ github.event.issue.number }}` (버그 수정이면 `fix/issue-${{ github.event.issue.number }}`) 이름으로 새 브랜치를 생성해 이동하세요.
-            2. 루트의 `GEMINI.md` 규칙을 준수하여 요청된 기능 추가 또는 수정을 구현하세요.
-            3. 변경 사항을 커밋할 때 메시지 형식은 반드시 `<타입>: <한국어 요약>`으로 작성하세요.
-               - 사용 가능 타입: `feat`(새 기능), `fix`(버그 수정), `refactor`(리팩토링), `style`(UI/스타일 변경), `docs`(문서), `chore`(설정/기타)
-               - 예시: `feat: 할 일 목록 필터링 버튼 추가`, `fix: 모바일 화면 여백 깨짐 수정`
-            4. 작업 브랜치를 origin에 push한 뒤, 아래 명령으로 `main` 브랜치를 향하는 Pull Request를 생성하세요.
+            1. 먼저 `gh issue view ${{ github.event.issue.number }} --comments` 명령으로 이전 댓글에 작성된 설계안과 사용자의 피드백(OK 또는 수정 지시)을 모두 읽고 반영하세요.
+            2. `main` 브랜치 최신 상태를 기준으로 `feat/issue-${{ github.event.issue.number }}` (버그 수정이면 `fix/issue-${{ github.event.issue.number }}`) 새 브랜치를 생성해 이동하세요.
+            3. 루트의 `GEMINI.md` 규칙을 준수하여 구현하세요.
+            4. 커밋 메시지는 반드시 `<타입>: <한국어 요약>` 형식으로 작성하세요.
+            5. 브랜치를 origin에 push한 뒤 `main` 브랜치로 PR을 생성하세요:
                `gh pr create --base main --head <생성한_브랜치명> --title "<커밋_메시지와_동일한_한국어_제목>" --body "Closes #${{ github.event.issue.number }}\n\n### 변경 사항\n- 변경 요약 작성"`
-            5. 생성된 PR 링크를 이슈 #${{ github.event.issue.number }} 댓글로 남겨주세요.
-            6. 절대 `main` 브랜치에 직접 커밋하거나 생성한 PR을 스스로 머지하지 마세요.
+            6. 생성된 PR 링크를 이슈 #${{ github.event.issue.number }} 댓글로 남겨주세요.
+            7. 절대 `main` 브랜치에 직접 커밋하거나 생성한 PR을 스스로 머지하지 마세요.
