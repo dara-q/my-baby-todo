@@ -29,6 +29,11 @@ jobs:
         with:
           ref: main
 
+      - name: Trust current workspace for Gemini CLI
+        run: |
+          mkdir -p "$HOME/.gemini"
+          printf '{"%s": "TRUST_FOLDER"}\n' "$PWD" > "$HOME/.gemini/trustedFolders.json"
+
       - name: Run Gemini CLI (Plan)
         uses: google-github-actions/run-gemini-cli@v0
         env:
@@ -73,6 +78,11 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+
+      - name: Trust current workspace for Gemini CLI
+        run: |
+          mkdir -p "$HOME/.gemini"
+          printf '{"%s": "TRUST_FOLDER"}\n' "$PWD" > "$HOME/.gemini/trustedFolders.json"
 
       - name: Configure Git user
         run: |
