@@ -10,6 +10,7 @@ let selectedInputCategory = 'baby';
 let isReorderMode = false;
 let selectedRoutineCategory = 'baby';
 let editingRoutineId = null;
+let editingTodoId = null;
 
 const ui = createUI({
     getState: () => ({
@@ -18,11 +19,15 @@ const ui = createUI({
         currentFilter,
         currentCatFilter,
         isReorderMode,
-        editingRoutineId
+        editingRoutineId,
+        editingTodoId
     }),
     actions: {
         toggleTodo,
         deleteTodo,
+        editTodo,
+        saveTodo,
+        cancelTodoEdit,
         moveTodoWithinCategory,
         addTodo,
         saveRoutine,
@@ -99,7 +104,8 @@ function addTodo(customText, customCategory) {
         id: Date.now() + Math.floor(Math.random() * 1000),
         text: text,
         category: category,
-        done: false
+        done: false,
+        note: ''
     });
 
     if (!isQuick) {
@@ -124,6 +130,29 @@ function deleteTodo(id) {
     todos = todos.filter(item => item.id !== id);
     ui.render();
     firebaseSync.save();
+}
+
+// 지정한 할 일을 편집 상태로 전환합니다.
+function editTodo(id) {
+    editingTodoId = id;
+    ui.render();
+}
+
+// 할 일의 제목과 메모를 수정하고 변경 내용을 저장합니다.
+function saveTodo(id, text, note) {
+    const todo = todos.find(item => item.id === id);
+    if (!todo || !text.trim()) return;
+    todo.text = text.trim();
+    todo.note = note.trim();
+    editingTodoId = null;
+    ui.render();
+    firebaseSync.save();
+}
+
+// 할 일 편집을 취소하고 목록을 다시 표시합니다.
+function cancelTodoEdit() {
+    editingTodoId = null;
+    ui.render();
 }
 
 // 퀵 루틴의 이름과 카테고리를 수정하고 관리 목록을 갱신합니다.
