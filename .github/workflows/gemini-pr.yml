@@ -9,15 +9,18 @@ on:
 jobs:
   # ==========================================
   # 1단계: 코드 수정 없이 설계안만 댓글로 제안
-  # 트리거: 'gemini-plan' 라벨 부착 또는 댓글에 '@gemini-plan' 기재
+  # 트리거: 'gemini-plan' 라벨 부착 또는 댓글에 '@gemini-plan'만 작성
   # ==========================================
   plan-only:
-    timeout-minutes: 5
+    timeout-minutes: 10
     if: |
-      (github.event.issue.author_association == 'OWNER' || github.event.issue.author_association == 'MEMBER' || github.event.issue.author_association == 'COLLABORATOR') &&
+      (
+        (github.event_name == 'issues' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)) ||
+        (github.event_name == 'issue_comment' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+      ) &&
       (
         (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'gemini-plan') ||
-        (github.event_name == 'issue_comment' && !github.event.issue.pull_request && contains(github.event.comment.body, '@gemini-plan'))
+        (github.event_name == 'issue_comment' && !github.event.issue.pull_request && github.event.comment.body == '@gemini-plan')
       )
     runs-on: ubuntu-latest
     permissions:
@@ -44,27 +47,36 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_CLI_TRUST_WORKSPACE: 'true'
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
-          PROMPT=$(cat << 'EOF'
-          GitHub 이슈 #${{ github.event.issue.number }}에 대한 구현 설계안만 작성해 주세요.
-          - 제목: ${{ github.event.issue.title }}
-          - 내용: ${{ github.event.issue.body }}
-          - 최근 댓글: ${{ github.event.comment.body }}
+          set -euo pipefail
+          PROMPT="$(python3 - <<'PY'
+          import os
+
+          print(f"""GitHub 이슈 #{os.environ['ISSUE_NUMBER']}에 대한 구현 설계안만 작성해 주세요.
+          - 제목: {os.environ['ISSUE_TITLE']}
+          - 내용: {os.environ['ISSUE_BODY']}
+          - 최근 댓글: {os.environ['COMMENT_BODY']}
 
           [필수 규칙]
           1. 소스 코드 수정, 브랜치 생성, 커밋, PR 생성은 절대 하지 마세요.
-          2. `GEMINI.md`와 핵심 파일만 간략히 확인한 뒤 아래 항목을 한국어로 정리해 `plan-output.md` 파일에 저장하세요. (`gh` 명령은 실행하지 마세요.)
+          2. `GEMINI.md`와 핵심 파일만 간략히 확인하고 다음 항목을 한국어로 답변하세요. 파일을 직접 수정하거나 `gh` 명령을 실행하지 마세요.
              - 수정/생성 예정 파일 및 역할
              - 핵심 구현 로직/데이터 흐름
-             - 주의사항
-          EOF
-          )
-          npx -y @google/gemini-cli@latest --yolo --output-format text "$PROMPT"
+             - 주의사항""")
+          PY
+          )"
+          npx -y @google/gemini-cli@latest --yolo --output-format text "$PROMPT" > plan-output.md
 
       - name: Post plan comment
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
+          set -euo pipefail
           if [ ! -s plan-output.md ]; then
             echo "설계안 파일(plan-output.md)이 생성되지 않았습니다."
             exit 1
@@ -72,19 +84,22 @@ jobs:
           {
             cat plan-output.md
             printf '\n\n이 설계대로 진행하려면 `gemini-cli` 라벨을 붙이거나 `@gemini-cli ok` 댓글을 남겨주세요.\n'
-          } | gh issue comment ${{ github.event.issue.number }} --body-file -
+          } | gh issue comment "$ISSUE_NUMBER" --body-file -
 
   # ==========================================
   # 2단계: 승인(OK) 후 실제 브랜치 생성 및 PR 올리기
-  # 트리거: 'gemini-cli' 라벨 부착 또는 댓글에 '@gemini-cli' 기재
+  # 트리거: 'gemini-cli' 라벨 부착 또는 댓글에 '@gemini-cli ok'만 작성
   # ==========================================
   code-and-pr:
-    timeout-minutes: 10
+    timeout-minutes: 30
     if: |
-      (github.event.issue.author_association == 'OWNER' || github.event.issue.author_association == 'MEMBER' || github.event.issue.author_association == 'COLLABORATOR') &&
+      (
+        (github.event_name == 'issues' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)) ||
+        (github.event_name == 'issue_comment' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+      ) &&
       (
         (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'gemini-cli') ||
-        (github.event_name == 'issue_comment' && !github.event.issue.pull_request && contains(github.event.comment.body, '@gemini-cli'))
+        (github.event_name == 'issue_comment' && !github.event.issue.pull_request && github.event.comment.body == '@gemini-cli ok')
       )
     runs-on: ubuntu-latest
     permissions:
@@ -119,22 +134,28 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_CLI_TRUST_WORKSPACE: 'true'
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
-          PROMPT=$(cat << 'EOF'
-          GitHub 이슈 #${{ github.event.issue.number }} 요청을 구현하고 PR을 생성해 주세요.
-          - 제목: ${{ github.event.issue.title }}
-          - 내용: ${{ github.event.issue.body }}
-          - 최근 댓글: ${{ github.event.comment.body }}
+          set -euo pipefail
+          PROMPT="$(python3 - <<'PY'
+          import os
+
+          print(f"""GitHub 이슈 #{os.environ['ISSUE_NUMBER']} 요청을 구현하고 PR을 생성해 주세요.
+          - 제목: {os.environ['ISSUE_TITLE']}
+          - 내용: {os.environ['ISSUE_BODY']}
+          - 승인 댓글: {os.environ['COMMENT_BODY']}
 
           [필수 작업 순서 및 규칙]
-          1. 먼저 `gh issue view ${{ github.event.issue.number }} --comments` 명령으로 이전 댓글에 작성된 설계안과 사용자의 피드백(OK 또는 수정 지시)을 모두 읽고 반영하세요.
-          2. `main` 브랜치 최신 상태를 기준으로 `feat/issue-${{ github.event.issue.number }}` (버그 수정이면 `fix/issue-${{ github.event.issue.number }}`) 새 브랜치를 생성해 이동하세요.
+          1. 먼저 `gh issue view {os.environ['ISSUE_NUMBER']} --comments` 명령으로 이전 댓글의 설계안과 피드백을 읽고 반영하세요.
+          2. `main` 브랜치 최신 상태를 기준으로 `feat/issue-{os.environ['ISSUE_NUMBER']}` (버그 수정이면 `fix/issue-{os.environ['ISSUE_NUMBER']}`) 새 브랜치를 생성해 이동하세요.
           3. 루트의 `GEMINI.md` 규칙을 준수하여 구현하세요.
           4. 커밋 메시지는 반드시 `<타입>: <한국어 요약>` 형식으로 작성하세요.
-          5. 브랜치를 origin에 push한 뒤 `main` 브랜치로 PR을 생성하세요:
-             `gh pr create --base main --head <생성한_브랜치명> --title "<커밋_메시지와_동일한_한국어_제목>" --body "Closes #${{ github.event.issue.number }}\n\n### 변경 사항\n- 변경 요약 작성"`
-          6. 생성된 PR 링크를 이슈 #${{ github.event.issue.number }} 댓글로 남겨주세요.
-          7. 절대 `main` 브랜치에 직접 커밋하거나 생성한 PR을 스스로 머지하지 마세요.
-          EOF
-          )
+          5. 브랜치를 origin에 push한 뒤 `main` 브랜치로 PR을 생성하세요. PR 본문에는 `Closes #{os.environ['ISSUE_NUMBER']}`와 변경 사항 요약을 포함하세요.
+          6. 생성된 PR 링크를 이슈 #{os.environ['ISSUE_NUMBER']} 댓글로 남겨주세요.
+          7. 절대 `main` 브랜치에 직접 커밋하거나 생성한 PR을 스스로 머지하지 마세요.""")
+          PY
+          )"
           npx -y @google/gemini-cli@latest --yolo --output-format text "$PROMPT"
