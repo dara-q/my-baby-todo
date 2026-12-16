@@ -139,11 +139,12 @@ function editTodo(id) {
 }
 
 // 할 일의 제목과 메모를 수정하고 변경 내용을 저장합니다.
-function saveTodo(id, text, note) {
+function saveTodo(id, text, note, category) {
     const todo = todos.find(item => item.id === id);
     if (!todo || !text.trim()) return;
     todo.text = text.trim();
     todo.note = note.trim();
+    todo.category = category;
     editingTodoId = null;
     ui.render();
     firebaseSync.save();

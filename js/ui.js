@@ -85,6 +85,25 @@ export function createUI({ getState, actions }) {
             if (editingTodoId === item.id) {
                 li.classList.add('space-y-2');
 
+                // 편집 중인 카테고리를 아이, 어른, 기타 순으로 순환합니다.
+                let selectedCategory = categoryMeta[catKey] ? catKey : 'etc';
+                const categoryButton = document.createElement('button');
+                categoryButton.type = 'button';
+                categoryButton.className = 'self-start text-xs font-bold px-2.5 py-1 rounded-full border cursor-pointer';
+                categoryButton.onclick = () => {
+                    const categories = ['baby', 'adult', 'etc'];
+                    const nextIndex = (categories.indexOf(selectedCategory) + 1) % categories.length;
+                    selectedCategory = categories[nextIndex];
+                    const selectedMeta = categoryMeta[selectedCategory];
+                    categoryButton.textContent = selectedMeta.label;
+                    categoryButton.className = 'self-start text-xs font-bold px-2.5 py-1 rounded-full border cursor-pointer ' + selectedMeta.badgeClass;
+                    categoryButton.setAttribute('aria-label', `카테고리: ${selectedMeta.label}. 클릭하여 변경`);
+                };
+                const selectedMeta = categoryMeta[selectedCategory];
+                categoryButton.textContent = selectedMeta.label;
+                categoryButton.className += ' ' + selectedMeta.badgeClass;
+                categoryButton.setAttribute('aria-label', `카테고리: ${selectedMeta.label}. 클릭하여 변경`);
+
                 const textInput = document.createElement('input');
                 textInput.type = 'text';
                 textInput.value = item.text;
@@ -110,7 +129,7 @@ export function createUI({ getState, actions }) {
                         textInput.focus();
                         return;
                     }
-                    actions.saveTodo(item.id, textInput.value, noteInput.value);
+                    actions.saveTodo(item.id, textInput.value, noteInput.value, selectedCategory);
                 };
 
                 const cancelBtn = document.createElement('button');
@@ -121,6 +140,7 @@ export function createUI({ getState, actions }) {
 
                 actionRow.appendChild(saveBtn);
                 actionRow.appendChild(cancelBtn);
+                li.appendChild(categoryButton);
                 li.appendChild(textInput);
                 li.appendChild(noteInput);
                 li.appendChild(actionRow);
