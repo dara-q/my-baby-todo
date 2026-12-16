@@ -18,14 +18,16 @@
         <!-- 상단 미니멀 헤더 -->
         <header class="bg-white px-5 pt-6 pb-4 border-b border-[#F2EFE9]">
             <div class="flex justify-between items-center gap-2 mb-1">
-                <p id="header-date" class="text-xs font-bold text-[#9C897E]"></p>
-                <button
-                    type="button"
-                    id="open-calendar-btn"
-                    class="text-[11px] font-bold text-[#8E7D73] bg-[#F7F5F2] active:bg-[#EFECE6] px-2.5 py-1 rounded-full border border-[#E8E3DC] cursor-pointer shrink-0"
-                >
-                    달력
-                </button>
+                <div class="flex items-center gap-2 min-w-0">
+                    <p id="header-date" class="text-xs font-bold text-[#9C897E] whitespace-nowrap"></p>
+                    <button
+                        type="button"
+                        id="open-calendar-btn"
+                        class="text-[11px] font-bold text-[#8E7D73] bg-[#F7F5F2] active:bg-[#EFECE6] px-2.5 py-1 rounded-full border border-[#E8E3DC] cursor-pointer shrink-0"
+                    >
+                        달력
+                    </button>
+                </div>
                 <!-- 가족 코드 표시 및 변경 버튼 -->
                 <button 
                     type="button" 
