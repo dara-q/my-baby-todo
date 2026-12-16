@@ -1,9 +1,14 @@
 import { createFirebaseSync } from "./firebase.js";
 import { defaultTodos, defaultRoutines } from "./data.js";
 import { createUI, setTodayDate } from "./ui.js";
+import {
+    getDateKey,
+    parseDateKey
+} from "./date-utils.mjs";
 
 let todos = [...defaultTodos];
 let quickRoutines = [...defaultRoutines];
+let todayDateKey = getDateKey();
 let currentFilter = 'all';
 let currentCatFilter = 'all';
 let selectedInputCategory = 'baby';
@@ -11,16 +16,32 @@ let isReorderMode = false;
 let selectedRoutineCategory = 'baby';
 let editingRoutineId = null;
 let editingTodoId = null;
+let isCalendarOpen = false;
+let calendarYear = parseDateKey(todayDateKey).year;
+let calendarMonth = parseDateKey(todayDateKey).month;
+let selectedCalendarDate = todayDateKey;
+let calendarCompletionMap = {};
+let calendarTodos = [];
+let calendarError = '';
+let calendarRequestId = 0;
 
 const ui = createUI({
     getState: () => ({
         todos,
         quickRoutines,
+        todayDateKey,
         currentFilter,
         currentCatFilter,
         isReorderMode,
         editingRoutineId,
-        editingTodoId
+        editingTodoId,
+        isCalendarOpen,
+        calendarYear,
+        calendarMonth,
+        selectedCalendarDate,
+        calendarCompletionMap,
+        calendarTodos,
+        calendarError
     }),
     actions: {
         toggleTodo,
@@ -33,7 +54,9 @@ const ui = createUI({
         saveRoutine,
         cancelRoutineEdit,
         editRoutine,
-        deleteRoutine
+        deleteRoutine,
+        selectCalendarDate,
+        moveCalendarMonth
     }
 });
 
@@ -54,7 +77,9 @@ function updateSyncUI(isConnected, message, familyCode) {
 }
 
 const firebaseSync = createFirebaseSync({
-    getData: () => ({ todos, quickRoutines }),
+    defaultTodos,
+    defaultRoutines,
+    getTodayDateKey: () => todayDateKey,
     onData: (data) => {
         if (Array.isArray(data.todos)) todos = data.todos;
         if (Array.isArray(data.quickRoutines)) quickRoutines = data.quickRoutines;
@@ -62,6 +87,12 @@ const firebaseSync = createFirebaseSync({
         ui.render();
         if (!document.getElementById('routine-modal').classList.contains('hidden')) {
             ui.renderRoutineManageList();
+        }
+        if (isCalendarOpen) {
+            if (selectedCalendarDate === todayDateKey) {
+                calendarTodos = todos.filter(item => item.done);
+            }
+            ui.renderCalendar();
         }
     },
     onStatus: updateSyncUI
@@ -81,7 +112,7 @@ function moveTodoWithinCategory(id, direction) {
             todos[idx] = candidate;
             todos[swapIdx] = targetItem;
             ui.render();
-            firebaseSync.save();
+            firebaseSync.saveTodos(todos);
             return;
         }
         swapIdx += direction;
@@ -105,31 +136,45 @@ function addTodo(customText, customCategory) {
         text: text,
         category: category,
         done: false,
-        note: ''
+        note: '',
+        completedAt: null,
+        completedDate: null
     });
 
     if (!isQuick) {
         inputEl.value = '';
     }
     ui.render();
-    firebaseSync.save();
+    firebaseSync.saveTodos(todos);
 }
 
 // 할 일의 완료 상태를 반전하고 변경 내용을 저장합니다.
 function toggleTodo(id) {
+    const completedAt = Date.now();
     todos = todos.map(item => {
-        if (item.id === id) item.done = !item.done;
+        if (item.id === id) {
+            item.done = !item.done;
+            item.completedAt = item.done ? completedAt : null;
+            item.completedDate = item.done ? getDateKey(new Date(completedAt)) : null;
+        }
         return item;
     });
     ui.render();
-    firebaseSync.save();
+    firebaseSync.saveTodos(todos);
+    if (isCalendarOpen) {
+        if (selectedCalendarDate === todayDateKey) calendarTodos = todos.filter(item => item.done);
+        if (calendarYear === parseDateKey(todayDateKey).year && calendarMonth === parseDateKey(todayDateKey).month) {
+            loadCalendarMonth();
+        }
+        ui.renderCalendar();
+    }
 }
 
 // 지정한 할 일을 목록에서 제거하고 변경 내용을 저장합니다.
 function deleteTodo(id) {
     todos = todos.filter(item => item.id !== id);
     ui.render();
-    firebaseSync.save();
+    firebaseSync.saveTodos(todos);
 }
 
 // 지정한 할 일을 편집 상태로 전환합니다.
@@ -147,7 +192,7 @@ function saveTodo(id, text, note, category) {
     todo.category = category;
     editingTodoId = null;
     ui.render();
-    firebaseSync.save();
+    firebaseSync.saveTodos(todos);
 }
 
 // 할 일 편집을 취소하고 목록을 다시 표시합니다.
@@ -165,7 +210,7 @@ function saveRoutine(id, label, category) {
     editingRoutineId = null;
     ui.renderQuickButtons();
     ui.renderRoutineManageList();
-    firebaseSync.save();
+    firebaseSync.saveQuickRoutines(quickRoutines);
 }
 
 // 퀵 루틴 편집을 취소하고 관리 목록을 다시 표시합니다.
@@ -185,7 +230,7 @@ function deleteRoutine(id) {
     quickRoutines = quickRoutines.filter(item => item.id !== id);
     ui.renderQuickButtons();
     ui.renderRoutineManageList();
-    firebaseSync.save();
+    firebaseSync.saveQuickRoutines(quickRoutines);
 }
 
 // 전체·미완료·완료 상태 필터를 변경하고 할 일 목록을 다시 렌더링합니다.
@@ -311,7 +356,7 @@ document.getElementById('add-routine-btn').addEventListener('click', () => {
     labelInput.value = '';
     ui.renderQuickButtons();
     ui.renderRoutineManageList();
-    firebaseSync.save();
+    firebaseSync.saveQuickRoutines(quickRoutines);
 });
 
 document.querySelectorAll('.filter-tab').forEach(tab => {
@@ -346,14 +391,117 @@ document.getElementById('toggle-add-area-btn').addEventListener('click', () => {
     }
 });
 
-document.getElementById('clear-done-btn').addEventListener('click', () => {
-    todos = todos.filter(item => !item.done);
+async function loadCalendarMonth() {
+    const requestId = ++calendarRequestId;
+    try {
+        const completionMap = await firebaseSync.loadMonthCompletionMap(calendarYear, calendarMonth);
+        if (requestId !== calendarRequestId) return;
+        calendarCompletionMap = completionMap;
+        calendarError = '';
+        ui.renderCalendar();
+    } catch (error) {
+        console.error('달력 기록을 불러오지 못했습니다:', error);
+        calendarError = '달력 기록을 불러오지 못했어요. 연결 상태를 확인해 주세요.';
+        ui.renderCalendar();
+    }
+}
+
+async function selectCalendarDate(dateKey) {
+    if (dateKey > todayDateKey) return;
+    selectedCalendarDate = dateKey;
+    calendarTodos = dateKey === todayDateKey ? todos.filter(item => item.done) : [];
+    calendarError = '';
+    ui.renderCalendar();
+
+    if (dateKey === todayDateKey) return;
+
+    try {
+        const history = await firebaseSync.loadDayTodos(dateKey);
+        if (selectedCalendarDate !== dateKey) return;
+        calendarTodos = history.filter(item => item.done);
+        ui.renderCalendar();
+    } catch (error) {
+        console.error('선택한 날짜의 완료 기록을 불러오지 못했습니다:', error);
+        calendarError = '완료 기록을 불러오지 못했어요. 연결 상태를 확인해 주세요.';
+        ui.renderCalendar();
+    }
+}
+
+function moveCalendarMonth(offset) {
+    const nextMonth = new Date(Date.UTC(calendarYear, calendarMonth - 1 + offset, 1));
+    const nextYear = nextMonth.getUTCFullYear();
+    const nextMonthNumber = nextMonth.getUTCMonth() + 1;
+    const today = parseDateKey(todayDateKey);
+    if (nextYear > today.year || (nextYear === today.year && nextMonthNumber > today.month)) return;
+
+    calendarYear = nextYear;
+    calendarMonth = nextMonthNumber;
+    selectedCalendarDate = null;
+    calendarTodos = [];
+    ui.renderCalendar();
+    loadCalendarMonth();
+}
+
+function openCalendar() {
+    const today = parseDateKey(todayDateKey);
+    calendarYear = today.year;
+    calendarMonth = today.month;
+    calendarCompletionMap = {};
+    isCalendarOpen = true;
+    selectedCalendarDate = todayDateKey;
+    calendarTodos = todos.filter(item => item.done);
+    document.getElementById('calendar-modal').classList.remove('hidden');
+    ui.renderCalendar();
+    loadCalendarMonth();
+}
+
+function closeCalendar() {
+    isCalendarOpen = false;
+    document.getElementById('calendar-modal').classList.add('hidden');
+}
+
+document.getElementById('open-calendar-btn').addEventListener('click', openCalendar);
+document.getElementById('close-calendar-btn').addEventListener('click', closeCalendar);
+document.getElementById('calendar-prev-month-btn').addEventListener('click', () => moveCalendarMonth(-1));
+document.getElementById('calendar-next-month-btn').addEventListener('click', () => moveCalendarMonth(1));
+
+let isRefreshingDate = false;
+async function refreshDateIfNeeded() {
+    const currentDateKey = getDateKey();
+    if (currentDateKey === todayDateKey || isRefreshingDate) return;
+
+    isRefreshingDate = true;
+    todayDateKey = currentDateKey;
+    setTodayDate(todayDateKey);
+    const today = parseDateKey(todayDateKey);
+    calendarYear = today.year;
+    calendarMonth = today.month;
+    selectedCalendarDate = todayDateKey;
+    calendarCompletionMap = {};
+    calendarTodos = [];
+    calendarError = '';
     ui.render();
-    firebaseSync.save();
+
+    try {
+        await firebaseSync.connectToFamilyRoom(firebaseSync.getFamilyCode());
+        if (isCalendarOpen) {
+            calendarTodos = todos.filter(item => item.done);
+            ui.renderCalendar();
+            await loadCalendarMonth();
+        }
+    } finally {
+        isRefreshingDate = false;
+    }
+}
+
+window.addEventListener('focus', refreshDateIfNeeded);
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshDateIfNeeded();
 });
+window.setInterval(refreshDateIfNeeded, 60_000);
 
 // 앱 시작
-setTodayDate();
+setTodayDate(todayDateKey);
 ui.renderQuickButtons();
 ui.render();
 firebaseSync.initialize();
