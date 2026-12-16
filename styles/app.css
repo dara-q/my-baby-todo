@@ -1,0 +1,17 @@
+html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: 'Gowun Dodum', sans-serif;
+    background-color: #F7F7F7;
+    color: #3D3532;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.font-cute {
+    font-family: 'Jua', sans-serif;
+}
