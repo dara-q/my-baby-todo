@@ -6,6 +6,7 @@ import {
     rolloverTodos
 } from '../js/todo-date-logic.mjs';
 
+// 완료 날짜가 없는 레거시 항목은 지정 날짜로, 미완료 항목은 오늘 목록으로 분리되는지 확인합니다.
 test('legacy completed todos are assigned the supplied history date', () => {
     const legacyTodos = [
         { id: 1, text: 'completed', done: true },
@@ -22,6 +23,7 @@ test('legacy completed todos are assigned the supplied history date', () => {
     ]);
 });
 
+// 이월 시 완료 항목은 남고 중복 ID는 목적지의 최신 값으로 유지되는지 확인합니다.
 test('rollover moves only open todos and avoids duplicate ids', () => {
     const moved = rolloverTodos(
         [
@@ -41,6 +43,7 @@ test('rollover moves only open todos and avoids duplicate ids', () => {
     ]);
 });
 
+// 구버전 목록 갱신이 어제 기록을 보존하고 새 완료를 오늘로 기록하는지 확인합니다.
 test('legacy app updates preserve yesterday history and date new completions today', () => {
     const reconciled = reconcileLegacyTodos(
         [
