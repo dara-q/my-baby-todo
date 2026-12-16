@@ -12,7 +12,7 @@ jobs:
   # 트리거: 'gemini-plan' 라벨 부착 또는 댓글에 '@gemini-plan' 기재
   # ==========================================
   plan-only:
-    timeout-minutes: 3
+    timeout-minutes: 5
     if: |
       (github.event.issue.author_association == 'OWNER' || github.event.issue.author_association == 'MEMBER' || github.event.issue.author_association == 'COLLABORATOR') &&
       (
@@ -43,25 +43,36 @@ jobs:
       - name: Run Gemini CLI (Plan)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_CLI_TRUST_WORKSPACE: 'true'
         run: |
           PROMPT=$(cat << 'EOF'
-          GitHub 이슈 #${{ github.event.issue.number }}에 대해 실제 코드를 수정하기 전, 구현 설계안만 작성해 주세요.
+          GitHub 이슈 #${{ github.event.issue.number }}에 대한 구현 설계안만 작성해 주세요.
           - 제목: ${{ github.event.issue.title }}
           - 내용: ${{ github.event.issue.body }}
           - 최근 댓글: ${{ github.event.comment.body }}
 
           [필수 규칙]
-          1. 절대 파일을 수정하거나, 브랜치를 생성하거나, 커밋/PR을 만들지 마세요.
-          2. 저장소의 코드와 루트의 `GEMINI.md` 규칙을 먼저 파악한 뒤, 아래 항목을 포함해 한국어로 간결하게 설계안을 정리하세요.
-             - 수정/생성 예정 파일 목록 및 각 파일의 역할
-             - 핵심 구현 로직 및 UI/데이터 흐름 요약
-             - 확인이 필요한 사항이나 주의할 점
-          3. 작성한 설계안을 `gh issue comment ${{ github.event.issue.number }} --body "..."` 명령으로 이슈 댓글에 등록하고, 마지막에 "이 설계대로 진행하려면 `gemini-cli` 라벨을 붙이거나 `@gemini-cli ok` 댓글을 남겨주세요."라고 안내하세요.
+          1. 소스 코드 수정, 브랜치 생성, 커밋, PR 생성은 절대 하지 마세요.
+          2. `GEMINI.md`와 핵심 파일만 간략히 확인한 뒤 아래 항목을 한국어로 정리해 `plan-output.md` 파일에 저장하세요. (`gh` 명령은 실행하지 마세요.)
+             - 수정/생성 예정 파일 및 역할
+             - 핵심 구현 로직/데이터 흐름
+             - 주의사항
           EOF
           )
-          npx -y @google/gemini-cli@latest -y -p "$PROMPT"
+          npx -y @google/gemini-cli@latest --yolo --output-format text "$PROMPT"
+
+      - name: Post plan comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -s plan-output.md ]; then
+            echo "설계안 파일(plan-output.md)이 생성되지 않았습니다."
+            exit 1
+          fi
+          {
+            cat plan-output.md
+            printf '\n\n이 설계대로 진행하려면 `gemini-cli` 라벨을 붙이거나 `@gemini-cli ok` 댓글을 남겨주세요.\n'
+          } | gh issue comment ${{ github.event.issue.number }} --body-file -
 
   # ==========================================
   # 2단계: 승인(OK) 후 실제 브랜치 생성 및 PR 올리기
@@ -126,4 +137,4 @@ jobs:
           7. 절대 `main` 브랜치에 직접 커밋하거나 생성한 PR을 스스로 머지하지 마세요.
           EOF
           )
-          npx -y @google/gemini-cli@latest -y -p "$PROMPT"
+          npx -y @google/gemini-cli@latest --yolo --output-format text "$PROMPT"
