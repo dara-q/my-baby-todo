@@ -30,6 +30,11 @@ jobs:
         with:
           ref: main
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Trust current workspace for Gemini CLI
         run: |
           mkdir -p "$HOME/.gemini"
@@ -41,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_CLI_TRUST_WORKSPACE: 'true'
         run: |
-          gemini -y << 'EOF'
+          PROMPT=$(cat << 'EOF'
           GitHub 이슈 #${{ github.event.issue.number }}에 대해 실제 코드를 수정하기 전, 구현 설계안만 작성해 주세요.
           - 제목: ${{ github.event.issue.title }}
           - 내용: ${{ github.event.issue.body }}
@@ -55,6 +60,8 @@ jobs:
              - 확인이 필요한 사항이나 주의할 점
           3. 작성한 설계안을 `gh issue comment ${{ github.event.issue.number }} --body "..."` 명령으로 이슈 댓글에 등록하고, 마지막에 "이 설계대로 진행하려면 `gemini-cli` 라벨을 붙이거나 `@gemini-cli ok` 댓글을 남겨주세요."라고 안내하세요.
           EOF
+          )
+          npx -y @google/gemini-cli@latest -y -p "$PROMPT"
 
   # ==========================================
   # 2단계: 승인(OK) 후 실제 브랜치 생성 및 PR 올리기
@@ -81,6 +88,11 @@ jobs:
           ref: main
           fetch-depth: 0
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Trust current workspace for Gemini CLI
         run: |
           mkdir -p "$HOME/.gemini"
@@ -97,7 +109,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_CLI_TRUST_WORKSPACE: 'true'
         run: |
-          gemini -y << 'EOF'
+          PROMPT=$(cat << 'EOF'
           GitHub 이슈 #${{ github.event.issue.number }} 요청을 구현하고 PR을 생성해 주세요.
           - 제목: ${{ github.event.issue.title }}
           - 내용: ${{ github.event.issue.body }}
@@ -113,3 +125,5 @@ jobs:
           6. 생성된 PR 링크를 이슈 #${{ github.event.issue.number }} 댓글로 남겨주세요.
           7. 절대 `main` 브랜치에 직접 커밋하거나 생성한 PR을 스스로 머지하지 마세요.
           EOF
+          )
+          npx -y @google/gemini-cli@latest -y -p "$PROMPT"
