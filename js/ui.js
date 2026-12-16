@@ -31,7 +31,7 @@ export function createUI({ getState, actions }) {
 
     // 할 일 목록, 진행률, 필터 결과와 빈 목록 상태를 화면에 반영합니다.
     function render() {
-        const { todos, currentFilter, currentCatFilter, isReorderMode } = getState();
+        const { todos, currentFilter, currentCatFilter, isReorderMode, editingTodoId } = getState();
         sortTodosByPriority(todos);
 
         const containerEl = document.getElementById('todo-groups-container');
@@ -79,15 +79,62 @@ export function createUI({ getState, actions }) {
             const meta = categoryMeta[catKey] || categoryMeta.etc;
 
             const li = document.createElement('li');
-            li.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all ' +
+            li.className = 'p-2.5 rounded-xl border transition-all ' +
                 (item.done ? 'bg-white/70 border-transparent' : 'bg-white shadow-xs ' + meta.cardBorder);
 
+            if (editingTodoId === item.id) {
+                li.classList.add('space-y-2');
+
+                const textInput = document.createElement('input');
+                textInput.type = 'text';
+                textInput.value = item.text;
+                textInput.setAttribute('aria-label', '할 일 제목');
+                textInput.className = 'w-full bg-[#F8F6F3] text-[#3D3532] px-3 py-2 rounded-xl border border-[#ECE8E1] focus:border-[#FFB3C6] focus:bg-white focus:outline-none text-sm';
+
+                const noteInput = document.createElement('textarea');
+                noteInput.value = item.note || '';
+                noteInput.rows = 2;
+                noteInput.placeholder = '메모를 입력하세요';
+                noteInput.setAttribute('aria-label', '할 일 메모');
+                noteInput.className = 'w-full resize-y bg-[#F8F6F3] text-[#5C4B43] placeholder-[#B09E94] px-3 py-2 rounded-xl border border-[#ECE8E1] focus:border-[#FFB3C6] focus:bg-white focus:outline-none text-sm';
+
+                const actionRow = document.createElement('div');
+                actionRow.className = 'flex justify-end gap-1.5';
+
+                const saveBtn = document.createElement('button');
+                saveBtn.type = 'button';
+                saveBtn.textContent = '저장';
+                saveBtn.className = 'bg-[#FF8FA3] text-white text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer';
+                saveBtn.onclick = () => {
+                    if (!textInput.value.trim()) {
+                        textInput.focus();
+                        return;
+                    }
+                    actions.saveTodo(item.id, textInput.value, noteInput.value);
+                };
+
+                const cancelBtn = document.createElement('button');
+                cancelBtn.type = 'button';
+                cancelBtn.textContent = '취소';
+                cancelBtn.className = 'bg-[#F5EBE0] text-[#9C897E] text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer';
+                cancelBtn.onclick = actions.cancelTodoEdit;
+
+                actionRow.appendChild(saveBtn);
+                actionRow.appendChild(cancelBtn);
+                li.appendChild(textInput);
+                li.appendChild(noteInput);
+                li.appendChild(actionRow);
+                return li;
+            }
+
+            li.classList.add('flex', 'items-center', 'justify-between', 'gap-2');
+
             const leftDiv = document.createElement('div');
-            leftDiv.className = 'flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer';
+            leftDiv.className = 'flex items-start gap-2.5 flex-1 min-w-0 cursor-pointer';
             leftDiv.onclick = () => actions.toggleTodo(item.id);
 
             const checkCircle = document.createElement('span');
-            checkCircle.className = 'w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold border-2 ' +
+            checkCircle.className = 'w-5 h-5 mt-0.5 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold border-2 ' +
                 (item.done ? 'bg-[#FFB3C6] border-[#FFB3C6] text-white' : 'border-[#FFC2D1] bg-[#FFFDF9] text-transparent');
             checkCircle.textContent = '✓';
 
@@ -95,6 +142,17 @@ export function createUI({ getState, actions }) {
             textSpan.className = 'text-sm break-words leading-snug ' +
                 (item.done ? 'line-through text-[#B09E94]' : 'text-[#5C4B43] font-medium');
             textSpan.textContent = item.text;
+
+            const textContent = document.createElement('div');
+            textContent.className = 'flex flex-col gap-0.5 min-w-0';
+            textContent.appendChild(textSpan);
+
+            if (typeof item.note === 'string' && item.note.trim()) {
+                const noteSpan = document.createElement('span');
+                noteSpan.className = 'text-xs text-[#9C897E] whitespace-pre-wrap break-words leading-relaxed';
+                noteSpan.textContent = item.note;
+                textContent.appendChild(noteSpan);
+            }
 
             leftDiv.appendChild(checkCircle);
 
@@ -105,7 +163,7 @@ export function createUI({ getState, actions }) {
                 leftDiv.appendChild(doneCatBadge);
             }
 
-            leftDiv.appendChild(textSpan);
+            leftDiv.appendChild(textContent);
 
             const rightGroup = document.createElement('div');
             rightGroup.className = 'flex items-center gap-1 shrink-0';
@@ -142,6 +200,13 @@ export function createUI({ getState, actions }) {
             delBtn.textContent = '삭제';
             delBtn.onclick = () => actions.deleteTodo(item.id);
 
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'text-xs font-bold text-[#6B7AA1] bg-[#F2F4FF] px-2 py-1.5 rounded-lg cursor-pointer';
+            editBtn.textContent = '수정';
+            editBtn.onclick = () => actions.editTodo(item.id);
+
+            rightGroup.appendChild(editBtn);
             rightGroup.appendChild(delBtn);
 
             li.appendChild(leftDiv);
