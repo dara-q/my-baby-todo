@@ -31,9 +31,9 @@ export const categoryMeta = {
 
 // 기본 샘플 데이터
 export const defaultTodos = [
-    { id: 1, text: '젖병 열탕 소독하기', category: 'baby', done: false, note: '' },
-    { id: 2, text: '점심 식사 챙겨 먹기', category: 'adult', done: false, note: '' },
-    { id: 3, text: '기저귀 택배 박스 정리', category: 'etc', done: false, note: '' }
+    { id: 1, text: '젖병 열탕 소독하기', category: 'baby', done: false, note: '', completedAt: null, completedDate: null },
+    { id: 2, text: '점심 식사 챙겨 먹기', category: 'adult', done: false, note: '', completedAt: null, completedDate: null },
+    { id: 3, text: '기저귀 택배 박스 정리', category: 'etc', done: false, note: '', completedAt: null, completedDate: null }
 ];
 
 export const defaultRoutines = [

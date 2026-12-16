@@ -1,10 +1,17 @@
 import { categoryMeta } from "./data.js";
+import {
+    formatDateKey,
+    getDaysInMonth,
+    getWeekday,
+    parseDateKey
+} from "./date-utils.mjs";
 
 // 헤더에 오늘 날짜와 요일을 표시합니다.
-export function setTodayDate() {
-    const now = new Date();
+export function setTodayDate(dateKey) {
+    const { year, month, day } = parseDateKey(dateKey);
     const days = ['일', '월', '화', '수', '목', '금', '토'];
-    const text = `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 (${days[now.getDay()]})`;
+    const weekday = getWeekday(dateKey);
+    const text = `${year}년 ${month}월 ${day}일 (${days[weekday]})`;
     document.getElementById('header-date').textContent = text;
 }
 
@@ -38,7 +45,6 @@ export function createUI({ getState, actions }) {
         const emptyBox = document.getElementById('empty-box');
         const statusBadge = document.getElementById('status-badge');
         const progressFill = document.getElementById('progress-fill');
-        const clearDoneBtn = document.getElementById('clear-done-btn');
 
         const totalCount = todos.length;
         const doneCount = todos.filter(item => item.done).length;
@@ -46,12 +52,6 @@ export function createUI({ getState, actions }) {
 
         const percent = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
         progressFill.style.width = `${percent}%`;
-
-        if (doneCount > 0) {
-            clearDoneBtn.classList.remove('hidden');
-        } else {
-            clearDoneBtn.classList.add('hidden');
-        }
 
         const filtered = todos.filter(item => {
             let statusMatch = true;
@@ -284,6 +284,131 @@ export function createUI({ getState, actions }) {
         }
     }
 
+    function renderCalendar() {
+        const {
+            todayDateKey,
+            calendarYear,
+            calendarMonth,
+            selectedCalendarDate,
+            calendarCompletionMap,
+            calendarTodos,
+            calendarError
+        } = getState();
+        const grid = document.getElementById('calendar-grid');
+        const monthLabel = document.getElementById('calendar-month-label');
+        const selectedDateLabel = document.getElementById('calendar-selected-date');
+        const historyList = document.getElementById('calendar-history-list');
+        const emptyMessage = document.getElementById('calendar-empty');
+        const errorMessage = document.getElementById('calendar-error');
+        const nextMonthButton = document.getElementById('calendar-next-month-btn');
+        const today = parseDateKey(todayDateKey);
+
+        monthLabel.textContent = `${calendarYear}년 ${calendarMonth}월`;
+        nextMonthButton.disabled = calendarYear === today.year && calendarMonth === today.month;
+        nextMonthButton.classList.toggle('opacity-40', nextMonthButton.disabled);
+
+        grid.innerHTML = '';
+        const firstDateKey = `${calendarYear}-${String(calendarMonth).padStart(2, '0')}-01`;
+        const daysInMonth = getDaysInMonth(calendarYear, calendarMonth);
+        const leadingBlankDays = getWeekday(firstDateKey);
+
+        for (let index = 0; index < leadingBlankDays; index += 1) {
+            const blank = document.createElement('span');
+            blank.className = 'h-10';
+            blank.setAttribute('aria-hidden', 'true');
+            grid.appendChild(blank);
+        }
+
+        for (let day = 1; day <= daysInMonth; day += 1) {
+            const dateKey = `${calendarYear}-${String(calendarMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            const isFutureDate = dateKey > todayDateKey;
+            const hasCompletions = Boolean(calendarCompletionMap[dateKey]);
+            const isSelected = dateKey === selectedCalendarDate;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.disabled = isFutureDate;
+            button.className = 'mx-auto flex h-10 w-10 flex-col items-center justify-center rounded-full text-xs ' +
+                (isSelected
+                    ? 'bg-[#FF8FA3] text-white font-bold'
+                    : isFutureDate
+                        ? 'text-[#D8D0CB] cursor-default'
+                        : 'text-[#5C4B43] hover:bg-[#FFF0F3] cursor-pointer');
+            button.setAttribute('aria-label', `${formatDateKey(dateKey)}${hasCompletions ? ', 완료 기록 있음' : ''}`);
+            if (isSelected) button.setAttribute('aria-pressed', 'true');
+
+            const dayNumber = document.createElement('span');
+            dayNumber.textContent = String(day);
+            button.appendChild(dayNumber);
+
+            const dot = document.createElement('span');
+            dot.className = 'h-1 w-1 rounded-full ' +
+                (hasCompletions ? (isSelected ? 'bg-white' : 'bg-[#FF8FA3]') : 'bg-transparent');
+            dot.setAttribute('aria-hidden', 'true');
+            button.appendChild(dot);
+            if (!isFutureDate) button.onclick = () => actions.selectCalendarDate(dateKey);
+            grid.appendChild(button);
+        }
+
+        selectedDateLabel.textContent = selectedCalendarDate
+            ? formatDateKey(selectedCalendarDate, { weekday: 'long' })
+            : '날짜를 선택해 주세요';
+        historyList.innerHTML = '';
+        emptyMessage.classList.toggle('hidden', !selectedCalendarDate || calendarTodos.length > 0);
+
+        calendarTodos
+            .filter(item => item.done)
+            .forEach(item => {
+                const meta = categoryMeta[item.category] || categoryMeta.etc;
+                const row = document.createElement('li');
+                row.className = 'flex items-start gap-2 p-2.5 rounded-xl border border-[#E8DDD0] bg-[#F6F0E8]/70';
+
+                const check = document.createElement('span');
+                check.className = 'w-5 h-5 mt-0.5 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold bg-[#FFB3C6] text-white';
+                check.textContent = '✓';
+
+                const content = document.createElement('div');
+                content.className = 'flex-1 min-w-0';
+                const title = document.createElement('p');
+                title.className = 'text-sm text-[#5C4B43] break-words';
+                title.textContent = item.text;
+                content.appendChild(title);
+
+                if (item.note) {
+                    const note = document.createElement('p');
+                    note.className = 'text-xs text-[#9C897E] mt-0.5 whitespace-pre-wrap break-words';
+                    note.textContent = item.note;
+                    content.appendChild(note);
+                }
+
+                const details = document.createElement('div');
+                details.className = 'flex items-center gap-1.5 mt-1';
+                const category = document.createElement('span');
+                category.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded-full ' + meta.badgeClass;
+                category.textContent = meta.label;
+                details.appendChild(category);
+
+                if (typeof item.completedAt === 'number' && Number.isFinite(item.completedAt)) {
+                    const time = document.createElement('time');
+                    time.className = 'text-[10px] text-[#9C897E]';
+                    time.dateTime = new Date(item.completedAt).toISOString();
+                    time.textContent = new Intl.DateTimeFormat('ko-KR', {
+                        timeZone: 'Asia/Seoul',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    }).format(item.completedAt);
+                    details.appendChild(time);
+                }
+
+                content.appendChild(details);
+                row.appendChild(check);
+                row.appendChild(content);
+                historyList.appendChild(row);
+            });
+
+        errorMessage.textContent = calendarError;
+        errorMessage.classList.toggle('hidden', !calendarError);
+    }
+
     // 카테고리별 퀵 루틴 추가 버튼을 표시합니다.
     function renderQuickButtons() {
         const { quickRoutines } = getState();
@@ -426,6 +551,7 @@ export function createUI({ getState, actions }) {
 
     return {
         render,
+        renderCalendar,
         renderQuickButtons,
         renderRoutineManageList
     };
