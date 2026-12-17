@@ -6,7 +6,8 @@ import {
     parseDateKey
 } from "./date-utils.mjs";
 
-let todos = [...defaultTodos];
+let todos = [];
+let hasLoadedTodos = false;
 let quickRoutines = [...defaultRoutines];
 let todayDateKey = getDateKey();
 let currentFilter = 'all';
@@ -28,6 +29,7 @@ let calendarRequestId = 0;
 const ui = createUI({
     getState: () => ({
         todos,
+        hasLoadedTodos,
         quickRoutines,
         todayDateKey,
         currentFilter,
@@ -81,7 +83,10 @@ const firebaseSync = createFirebaseSync({
     defaultRoutines,
     getTodayDateKey: () => todayDateKey,
     onData: (data) => {
-        if (Array.isArray(data.todos)) todos = data.todos;
+        if (Array.isArray(data.todos)) {
+            todos = data.todos;
+            hasLoadedTodos = true;
+        }
         if (Array.isArray(data.quickRoutines)) quickRoutines = data.quickRoutines;
         ui.renderQuickButtons();
         ui.render();
@@ -311,6 +316,9 @@ document.getElementById('close-family-modal-btn').addEventListener('click', () =
 document.getElementById('save-family-code-btn').addEventListener('click', () => {
     const newCode = document.getElementById('family-code-input').value.trim();
     if (!newCode) return;
+    todos = [];
+    hasLoadedTodos = false;
+    ui.render();
     firebaseSync.connectToFamilyRoom(newCode);
     document.getElementById('family-modal').classList.add('hidden');
 });
@@ -480,6 +488,8 @@ async function refreshDateIfNeeded() {
     calendarCompletionMap = {};
     calendarTodos = [];
     calendarError = '';
+    todos = [];
+    hasLoadedTodos = false;
     ui.render();
 
     try {
