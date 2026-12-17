@@ -147,11 +147,15 @@
         <!-- 투두 리스트 목록 (그룹별 파스텔 박스 분리 컨테이너) -->
         <main class="flex-1 p-5 overflow-y-auto bg-white">
             <div id="todo-groups-container" class="space-y-3.5"></div>
+            <div id="todo-loading" class="flex justify-center py-12" role="status" aria-live="polite">
+                <span class="w-7 h-7 rounded-full border-4 border-[#F2EFE9] border-t-[#FF8FA3] animate-spin"></span>
+                <span class="sr-only">할 일 목록을 불러오는 중</span>
+            </div>
 
             <!-- 빈 목록 안내 -->
             <div id="empty-box" class="hidden text-center py-12">
-                <p class="text-sm font-bold text-[#5C4B43]">해당하는 할 일이 없어요</p>
-                <p class="text-xs text-[#9C897E] mt-1">위 입력창이나 퀵 버튼으로 할 일을 추가해 보세요!</p>
+                <p id="empty-message" class="text-sm font-bold text-[#5C4B43]">해당하는 할 일이 없어요</p>
+                <p id="empty-hint" class="text-xs text-[#9C897E] mt-1">위 입력창이나 퀵 버튼으로 할 일을 추가해 보세요!</p>
             </div>
         </main>
 
@@ -272,6 +276,6 @@
         </div>
     </div>
 
-    <script type="module" src="js/main.js?v=20261217085904"></script>
+    <script type="module" src="js/main.js?v=20261218002310"></script>
 </body>
 </html>

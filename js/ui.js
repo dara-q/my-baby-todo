@@ -38,11 +38,14 @@ export function createUI({ getState, actions }) {
 
     // 할 일 목록, 진행률, 필터 결과와 빈 목록 상태를 화면에 반영합니다.
     function render() {
-        const { todos, currentFilter, currentCatFilter, isReorderMode, editingTodoId } = getState();
+        const { todos, hasLoadedTodos, currentFilter, currentCatFilter, isReorderMode, editingTodoId } = getState();
         sortTodosByPriority(todos);
 
         const containerEl = document.getElementById('todo-groups-container');
+        const loadingBox = document.getElementById('todo-loading');
         const emptyBox = document.getElementById('empty-box');
+        const emptyMessage = document.getElementById('empty-message');
+        const emptyHint = document.getElementById('empty-hint');
         const statusBadge = document.getElementById('status-badge');
         const progressFill = document.getElementById('progress-fill');
 
@@ -67,7 +70,16 @@ export function createUI({ getState, actions }) {
 
         containerEl.innerHTML = '';
 
+        loadingBox.classList.toggle('hidden', hasLoadedTodos);
+        if (!hasLoadedTodos) {
+            emptyBox.classList.add('hidden');
+            return;
+        }
+
         if (filtered.length === 0) {
+            const hasNoTodos = totalCount === 0;
+            emptyMessage.textContent = hasNoTodos ? '할 일을 입력해주세요.' : '해당하는 할 일이 없어요';
+            emptyHint.classList.toggle('hidden', hasNoTodos);
             emptyBox.classList.remove('hidden');
             return;
         }
