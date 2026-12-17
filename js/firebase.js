@@ -2,19 +2,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {
     doc,
+    deleteField,
     getDoc,
     getFirestore,
     onSnapshot,
     runTransaction,
     setDoc,
-    updateDoc,
-    writeBatch
+    updateDoc
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { addDays, getDaysInMonth } from "./date-utils.mjs";
 import {
     mergeTodos,
     migrateLegacyTodos,
-    reconcileLegacyTodos,
     rolloverTodos
 } from "./todo-date-logic.mjs";
 
@@ -27,7 +26,7 @@ const myCustomFirebaseConfig = {
     appId: "1:150645303436:web:48e112afaf3ede01f733a9"
 };
 
-const DATA_SCHEMA_VERSION = 2;
+const DATA_SCHEMA_VERSION = 3;
 
 export function createFirebaseSync({
     onData,
@@ -44,7 +43,6 @@ export function createFirebaseSync({
     let unsubscribeDay = null;
     let currentFamilyDocId = null;
     let activeDateKey = null;
-    let isReconcilingLegacyTodos = false;
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'family-baby-todo';
 
     function sanitizeFamilyId(raw) {
@@ -95,30 +93,16 @@ export function createFirebaseSync({
             const yesterdaySnap = await transaction.get(yesterdayRef);
             const roomData = roomSnap.exists() ? roomSnap.data() : {};
 
-            if (roomData.schemaVersion >= DATA_SCHEMA_VERSION) {
-                const hasLegacyTodoUpdate = Array.isArray(roomData.todos) &&
-                    Number(roomData.updatedAt || 0) > Number(roomData.legacyTodosUpdatedAt || 0);
-                const roomUpdates = {};
-                if (hasLegacyTodoUpdate) {
-                    const yesterdayTodos = yesterdaySnap.exists() && Array.isArray(yesterdaySnap.data().todos)
-                        ? yesterdaySnap.data().todos
-                        : [];
-                    const reconciled = reconcileLegacyTodos(
-                        roomData.todos,
-                        todayDateKey,
-                        yesterdayDateKey,
-                        yesterdayTodos
-                    );
-                    transaction.set(todayRef, dayData(todayDateKey, reconciled.todayTodos), { merge: true });
-                    transaction.set(yesterdayRef, dayData(yesterdayDateKey, reconciled.completedYesterday), { merge: true });
-                    roomUpdates.legacyTodosUpdatedAt = Number(roomData.updatedAt || Date.now());
-                } else if (!todaySnap.exists()) {
-                    transaction.set(todayRef, dayData(todayDateKey, []));
-                }
-                if (!roomData.lastRolloverDate) {
-                    roomUpdates.lastRolloverDate = todayDateKey;
-                }
-                if (Object.keys(roomUpdates).length > 0) transaction.set(roomRef, roomUpdates, { merge: true });
+            if (roomData.schemaVersion >= 2) {
+                if (!todaySnap.exists()) transaction.set(todayRef, dayData(todayDateKey, []));
+                transaction.set(roomRef, {
+                    schemaVersion: DATA_SCHEMA_VERSION,
+                    todos: deleteField(),
+                    legacyTodosUpdatedAt: deleteField(),
+                    ...(!roomData.lastRolloverDate
+                        ? { lastRolloverDate: yesterdaySnap.exists() ? yesterdayDateKey : todayDateKey }
+                        : {})
+                }, { merge: true });
                 return;
             }
 
@@ -136,7 +120,6 @@ export function createFirebaseSync({
             );
 
             const updatedAt = Date.now();
-            const legacyMirrorTodos = mergeTodos(migrated.todayTodos, migrated.completedTodos);
             transaction.set(todayRef, dayData(todayDateKey, todayTodos), { merge: true });
             if (yesterdayTodos.length > 0) {
                 transaction.set(yesterdayRef, dayData(yesterdayDateKey, yesterdayTodos), { merge: true });
@@ -146,8 +129,8 @@ export function createFirebaseSync({
                 quickRoutines: Array.isArray(roomData.quickRoutines) ? roomData.quickRoutines : defaultRoutines,
                 schemaVersion: DATA_SCHEMA_VERSION,
                 lastRolloverDate: todayDateKey,
-                todos: legacyMirrorTodos,
-                legacyTodosUpdatedAt: updatedAt,
+                todos: deleteField(),
+                legacyTodosUpdatedAt: deleteField(),
                 updatedAt
             }, { merge: true });
         });
@@ -185,12 +168,10 @@ export function createFirebaseSync({
             transaction.set(sourceRef, dayData(rolloverDate, movedTodos.sourceTodos), { merge: true });
         });
 
-        const todayTodos = await loadDayTodos(todayDateKey);
         const updatedAt = Date.now();
         await setDoc(roomRef, {
-            todos: todayTodos,
+            schemaVersion: DATA_SCHEMA_VERSION,
             lastRolloverDate: todayDateKey,
-            legacyTodosUpdatedAt: updatedAt,
             updatedAt
         }, { merge: true });
     }
@@ -201,21 +182,6 @@ export function createFirebaseSync({
             const data = snapshot.exists() ? snapshot.data() : {};
             if (Array.isArray(data.quickRoutines)) {
                 onData({ quickRoutines: data.quickRoutines });
-            }
-            if (
-                Array.isArray(data.todos) &&
-                Number(data.updatedAt || 0) > Number(data.legacyTodosUpdatedAt || 0) &&
-                !isReconcilingLegacyTodos
-            ) {
-                isReconcilingLegacyTodos = true;
-                ensureFamilyData(getTodayDateKey())
-                    .catch((error) => {
-                        console.error('기존 버전 할 일 동기화 실패:', error);
-                        updateStatus(false, '기존 버전 할 일 동기화에 실패했습니다.');
-                    })
-                    .finally(() => {
-                        isReconcilingLegacyTodos = false;
-                    });
             }
             updateStatus(true, '실시간 동기화 완료 · 가족방: ' + familyCode);
         }, (error) => {
@@ -268,16 +234,7 @@ export function createFirebaseSync({
     async function saveTodos(todos) {
         if (!db || !currentUser || !activeDateKey) return;
         try {
-            const updatedAt = Date.now();
-            const batch = writeBatch(db);
-            batch.set(getDayRef(activeDateKey), dayData(activeDateKey, todos), { merge: true });
-            batch.set(getRoomRef(), {
-                familyCode,
-                todos,
-                legacyTodosUpdatedAt: updatedAt,
-                updatedAt
-            }, { merge: true });
-            await batch.commit();
+            await setDoc(getDayRef(activeDateKey), dayData(activeDateKey, todos), { merge: true });
         } catch (error) {
             console.error('날짜별 할 일 저장 실패:', error);
             updateStatus(false, '할 일 저장에 실패했습니다. 네트워크와 Firestore 권한을 확인해 주세요.');
@@ -291,7 +248,6 @@ export function createFirebaseSync({
             await setDoc(getRoomRef(), {
                 familyCode,
                 quickRoutines,
-                legacyTodosUpdatedAt: updatedAt,
                 updatedAt
             }, { merge: true });
         } catch (error) {
